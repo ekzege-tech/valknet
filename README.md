@@ -79,6 +79,7 @@ valknet send --node http://127.0.0.1:7801 --to valk:… "Привет"
 valknet send --node http://127.0.0.1:7801 --to valk:… --onion --via valk:ᚺ…,valk:ᛚ… "Тайно"
 valknet peer --node http://127.0.0.1:7801 --url http://127.0.0.1:7802
 valknet demo [--port 7742]
+valknet stealth meta|create|seal|balance|fund|open|claim …   # стелс-переводы VALK, см. STEALTH.md
 ```
 Запуск без установки: `node bin/valknet.js …` (или `npm link` → `valknet …`).
 
@@ -93,6 +94,7 @@ valknet demo [--port 7742]
 Создаёт `valk:…`-личность, шифрует текст в руны (`ᚹᚨᛚᚲ…᛫…`), делает ссылку `#valk=…` и расшифровывает ваш пакет.
 Протокол тот же, что в `src/crypto.js` (X25519 + HKDF-SHA256 + ChaCha20-Poly1305, padding 512 Б) — пакет из браузера
 открывается в CLI и наоборот (проверяет `node tools/playground-test.mjs` в headless Chrome). RU/EN переключатель, мини-демо 4-хоповой луковой маршрутизации.
+Вкладка **ᛋ Стелс-перевод VALK / Stealth VALK**: мета-адрес, одноразовый адрес Solana + луковый чек (в т.ч. через 4 узла), живой баланс devnet по публичному RPC, восстановление адреса из рун. Ed25519/SHA-512/Base58 реализованы в браузере на BigInt и сверяются с Node (`tools/playground-test.mjs`).
 Ограничение: JS-реализация не constant-time и не аудирована — это учебный playground.
 
 ## Токен on-chain — `token/`
@@ -101,14 +103,19 @@ valknet demo [--port 7742]
 - `ValkToken.sol` (+ `ValkToken.abi.json`, `README-EVM.md`) — ERC-20 на OpenZeppelin v5: фиксированная эмиссия, burn, permit, без mint/owner. Компиляция проверена solc 0.8.28.
 - `valk-metadata.json`, `valk-logo.svg/png` — метаданные и логотип.
 
+## Стелс-переводы VALK — `STEALTH.md`
+
+Анонимные одноразовые адреса Solana (X25519 → HKDF → Ed25519) + рунический луковый чек через `Odin → Heimdall → Loki → Freya`: `src/stealth.js`, `src/solana-stealth.js` (devnet, чистый `fetch`), CLI `valknet stealth …`, вкладка **Stealth VALK** в playground. Есть живые devnet-транзакции (перевод + клейм) и честный разбор, что скрыто, а что нет (отправитель знает одноразовый ключ; полная приватность отправителя требует релеера/пула).
+
 ## Продвижение — `MARKETING.md`
 План запуска без бюджета (плейграунд «зашифруй секрет рунами», площадки, метрики) и готовые посты для X/Telegram/Habr. **Ничего не публикуется автоматически.**
 
-## Тесты (`npm test`, 32)
+## Тесты (`npm test`, 53)
 `runes` — lossless-кодирование, строгий декодер, чексумма.
 `crypto` — roundtrip, чужой ключ, sealed sender, подмена отправителя, замена любой руны, AEAD при пересчитанной чексумме.
 `onion` — **padding 5 vs 200 символов**, одинаковый размер при 0–3 ретрансляторах, снятие слоёв Odin→Heimdall→Loki→Freya, **слепота** (Heimdall не видит Freya, Loki не видит Odin, текст не виден никому), подмена в луке, ваучеры только своему узлу.
 `token` — награда за доставку, двойная трата, подделка, слепота подписи, слэшинг и сжигание.
+`stealth` / `solana-stealth` / `stealth-cli` — Base58, вектор RFC 8032, мета-адрес, несвязываемость адресов, чек и лимиты, сквозной лук Odin→Heimdall→Loki→Freya, фиксированный размер, подделка чека, сборка/подпись Solana-транзакций, ATA/PDA (адрес Phantom ATA сверен с ончейном), `sweep`, готовые команды `spl-token`/`solana`, CLI end-to-end.
 `network` — реальные HTTP-узлы, злой ретранслятор, хаб с 4 узлами: награды в обоих режимах и **слэшинг злого Loki** в луковом.
 
 ## Ограничения (честно)

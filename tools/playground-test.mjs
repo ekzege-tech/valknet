@@ -5,8 +5,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { generateKeyPair, addressFromPublic, secretToRunes, encrypt, openPacket } from '../src/crypto.js';
+import { stealthMetaAddress, createStealthPayment, openStealthPayment, deriveStealthKeypair, isSolanaAddress, base58Encode, toBaseUnits } from '../src/stealth.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = process.argv[2] || path.join(root, 'playground-preview.png');
+const outSt = process.argv[3] || path.join(root, 'playground-stealth-preview.png');
 const url = pathToFileURL(path.join(root, 'playground/index.html')).href;
 const port = 9444, W = 1440, H = 1500, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--no-proxy-server',
@@ -64,6 +66,57 @@ try {
   await ev("document.getElementById('msg').value='x'.repeat(400); document.getElementById('doEnc').click()");
   const p2 = await ev("document.getElementById('packet').textContent");
   ok([...p1].length === [...p2].length, `padding: «да» и 400 символов — одинаковая длина (${[...p1].length} рун)`);
+
+  // ── Stealth VALK: вкладка, совместимость браузер ⇄ Node, баланс devnet ──
+  const $v = (id, prop = 'textContent') => ev(`document.getElementById(${JSON.stringify(id)}).${prop}`);
+  const click = (id) => ev(`document.getElementById(${JSON.stringify(id)}).click()`);
+  const setv = (id, v) => ev(`document.getElementById(${JSON.stringify(id)}).value=${JSON.stringify(v)}`);
+  await click('tabSt');
+  ok((await ev("document.getElementById('mainSt').hidden")) === false && (await ev("document.getElementById('mainEnc').hidden")) === true, 'вкладка «Стелс-перевод VALK» открывается, шифратор скрыт');
+  ok((await $v('stMeta')) === stealthMetaAddress(sk), 'мета-адрес в браузере == Node stealthMetaAddress(секрет)');
+  ok((await $v('stMint', 'value')) === '8LBPjSjXZ4MCRb8XsroUPsJV4r9BMcbwez9CU65ELgPq', 'mint devnet VALK предзаполнен');
+  // а) браузер создаёт чек без ретрансляторов → Node вскрывает и выводит тот же адрес
+  await setv('stAmt', '12.5'); await setv('stMemo', 'тест ᛋ memo'); await ev("document.getElementById('stVia').checked=false");
+  await click('stMake');
+  const bAddr = await $v('stAddr'), bOnion = await $v('stOnion');
+  ok(isSolanaAddress(bAddr) && bOnion.startsWith('ᛚᚢᚲ'), 'браузер: валидный адрес Solana + луковый чек ᛚᚢᚲ');
+  const nr = openStealthPayment(bOnion, sk);
+  ok(nr.keypair.address === bAddr && nr.note.amount === '12500000000' && nr.note.memo === 'тест ᛋ memo' && nr.note.mint === '8LBPjSjXZ4MCRb8XsroUPsJV4r9BMcbwez9CU65ELgPq', 'Node вскрыл чек из браузера: адрес Ed25519 (JS BigInt) == Node, сумма/мемо/mint');
+  ok(deriveStealthKeypair(sk, await $v('stEph')).address === bAddr, 'Node выводит тот же одноразовый ключ из эфемерного ключа');
+  // б) браузер с 4 узлами: открывает свой же чек, снимая слои ретрансляторов
+  await ev("document.getElementById('stVia').checked=true"); await click('stMake');
+  const viaOnion = await $v('stOnion'); await click('stOpen');
+  const o4 = await $v('stOpenOut');
+  ok((await $v('stOpenOut', 'className')).includes('ok') && o4.includes(await $v('stAddr')) && o4.includes('2'), 'браузер: Odin → Heimdall → Loki → Freya, получатель вскрыл чек (2 слоя ретрансляторов)');
+  ok(viaOnion !== bOnion && [...viaOnion].length === [...bOnion].length, 'размер лука одинаков с ретрансляторами и без');
+  ok((await $v('stClaimCmd')).includes('solana transfer --keypair'), 'команды sweep показаны');
+  // в) Node создаёт чек для браузера (с подписью tx) → браузер вскрывает
+  const nodePay = createStealthPayment(stealthMetaAddress(sk), { amount: toBaseUnits('0.005'), mint: 'SOL', memo: 'из Node', sig: base58Encode(Buffer.alloc(64, 9)) });
+  await setv('stOpenIn', nodePay.onion); await click('stOpen');
+  const o5 = await $v('stOpenOut');
+  ok((await $v('stOpenOut', 'className')).includes('ok') && o5.includes(nodePay.address) && o5.includes('из Node') && o5.includes('0.005'), 'браузер вскрыл чек Node: адрес/сумма/мемо совпали');
+  ok((await ev("document.querySelector('#stOpenOut a')?.href || ''")).includes('/tx/'), 'ссылка на tx из чека');
+  // г) подмена / чужой получатель
+  await click('stTamper'); ok((await $v('stOpenOut', 'className')).includes('err'), 'подмена 1 руны в луке отвергается');
+  const stForOther = createStealthPayment(stealthMetaAddress(secretToRunes(bob.privateKey)), { amount: '1', mint: 'SOL' });
+  await setv("stOpenIn", stForOther.onion); await click('stOpen');
+  ok((await $v('stOpenOut', 'className')).includes('err'), 'чек для чужого мета-адреса не открывается');
+  // д) подпись tx → переупаковка
+  await click('stMake'); await setv('stSig', base58Encode(Buffer.alloc(64, 5))); await click('stRepack'); await click('stOpen');
+  ok((await ev("document.querySelector('#stOpenOut a')?.href || ''")).includes(base58Encode(Buffer.alloc(64, 5))), 'переупаковка чека с подписью транзакции');
+  // е) живой баланс devnet (публичный RPC, плательщик devnet)
+  await setv('stBalAddr', 'F4DBKui3Wz6hyYwR9rcWnNRbbD4j1p8NiiGAPGfrYqmt'); await click('stBal'); await sleep(3500);
+  const bal = await $v('stBalOut');
+  ok((await $v('stBalOut', 'className')).includes('ok') && /SOL:\s*\d/.test(bal), 'живой баланс devnet из браузера: ' + bal.replace(/\s+/g, ' ').slice(0, 60));
+  await setv('stBalAddr', 'не адрес'); await click('stBal'); ok((await $v('stBalOut', 'className')).includes('err'), 'некорректный адрес баланса отвергается');
+  // ж) честная модель безопасности и EN
+  ok((await ev("document.querySelectorAll('#stHid li').length")) >= 4 && (await ev("document.querySelectorAll('#stNot li').length")) >= 5, 'блок «что скрыто / что нет» отрисован');
+  await click('stMake'); await click('stOpen'); await click('stBal'); await sleep(3000);
+  const shotSt = await cmd('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
+  fs.writeFileSync(outSt, Buffer.from(shotSt.result.data, 'base64')); console.log('скриншот stealth:', outSt);
+  await click('len'); ok((await $v('stMake')).includes('Create'), 'EN: вкладка Stealth переводится'); await click('lru');
+  await click('tabEnc');
+  ok((await ev("document.getElementById('mainEnc').hidden")) === false, 'возврат на вкладку шифратора');
   // EN toggle + демо маршрута
   await ev("document.getElementById('len').click()");
   ok((await ev("document.getElementById('doEnc').textContent")).includes('Encrypt'), 'переключатель EN работает');

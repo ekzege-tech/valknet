@@ -67,6 +67,21 @@ footer{padding:10px 26px 30px;color:var(--mut);font-size:12px;max-width:1500px;m
 footer a{color:var(--ice)}
 .toast{position:fixed;right:20px;bottom:20px;background:#12301f;border:1px solid #1d5a42;color:var(--green);padding:8px 14px;border-radius:10px;opacity:0;transition:.25s;pointer-events:none}
 .toast.on{opacity:1}
+[hidden]{display:none!important}
+.tabs{display:flex;gap:6px;padding:10px 26px 0;max-width:1500px;margin:auto}
+.tabs button{border-radius:10px 10px 0 0;border-bottom:0;background:#0a1220;color:var(--mut);padding:8px 18px;letter-spacing:1px}
+.tabs button.on{background:var(--panel);color:var(--gold);border-color:#2a4a6a;font-weight:600}
+select{font:inherit;color:var(--txt);background:#08101b;border:1px solid var(--line);border-radius:10px;padding:8px 11px;width:100%}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.secgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:1000px){.grid2,.secgrid,.row2{grid-template-columns:1fr}}
+.chk{display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:12px;margin-top:10px}
+.chk input{width:auto}
+.lnk{color:var(--ice);font-size:12px;align-self:center;text-decoration:none}
+.secgrid ul{margin:6px 0 0;padding-left:18px;color:var(--txt);font-size:13px}
+.secgrid li{margin-bottom:5px}
+.okc{color:var(--green)}
 </style>
 </head>
 <body>
@@ -77,7 +92,8 @@ footer a{color:var(--ice)}
   <div class="seg"><button id="lru" class="on">RU</button><button id="len">EN</button></div>
 </header>
 
-<main>
+<nav class="tabs"><button id="tabEnc" class="on" data-i="tabEnc"></button><button id="tabSt" data-i="tabSt"></button></nav>
+<main id="mainEnc">
   <section class="card">
     <h2 data-i="idH"></h2>
     <label data-i="addrL"></label>
@@ -140,6 +156,88 @@ footer a{color:var(--ice)}
     <div class="hops" id="hops"></div>
     <div class="btns"><button class="pri" id="play" data-i="play"></button></div>
     <div class="note" data-i="onNote"></div>
+  </section>
+</main>
+<main id="mainSt" hidden>
+  <section class="card full">
+    <h2 data-i="stH"></h2>
+    <div class="note" style="margin-top:0" data-i="stIntro"></div>
+  </section>
+
+  <section class="card">
+    <h2 data-i="st1H"></h2>
+    <label data-i="stMetaL"></label>
+    <div class="out rn" id="stMeta"></div>
+    <div class="btns"><button class="sm" id="stCopyMeta" data-i="stCopyMeta"></button></div>
+    <div class="note" data-i="st1N"></div>
+  </section>
+
+  <section class="card">
+    <h2 data-i="st2H"></h2>
+    <label data-i="stToL"></label>
+    <input id="stTo" class="rn" spellcheck="false">
+    <label data-i="stAssetL"></label>
+    <select id="stAsset"><option value="valk">VALK (Token-2022, devnet)</option><option value="sol">SOL (devnet)</option></select>
+    <label data-i="stMintL"></label>
+    <input id="stMint" class="rn" spellcheck="false" value="8LBPjSjXZ4MCRb8XsroUPsJV4r9BMcbwez9CU65ELgPq">
+    <div class="row2">
+      <div><label data-i="stAmtL"></label><input id="stAmt" value="100" inputmode="decimal"></div>
+      <div><label data-i="stMemoL"></label><input id="stMemo" maxlength="60" data-ip="stMemoP"></div>
+    </div>
+    <label class="chk"><input type="checkbox" id="stVia" checked> <span data-i="stViaL"></span></label>
+    <div class="btns"><button class="pri" id="stMake" data-i="stMake"></button></div>
+    <div class="out" id="stOutMsg" style="min-height:0;margin-top:10px;display:none"></div>
+  </section>
+
+  <section class="card full" id="stRes" hidden>
+    <h2 data-i="st3H"></h2>
+    <div class="grid2">
+      <div>
+        <label data-i="stAddrL"></label><div class="out" id="stAddr" style="font-family:monospace;color:var(--green)"></div>
+        <div class="btns"><button class="sm" id="stCopyAddr" data-i="stCopyAddr"></button><a class="lnk" id="stExp" target="_blank" rel="noopener" data-i="stExp"></a></div>
+        <label data-i="stEphL"></label><div class="out" id="stEph" style="font-family:monospace;min-height:0"></div>
+        <label data-i="stCmdL"></label><div class="out" id="stCmd" style="font-family:monospace;color:var(--ice);font-size:12px;max-height:150px"></div>
+        <label data-i="stSigL"></label>
+        <input id="stSig" spellcheck="false" data-ip="stSigP">
+        <div class="btns"><button class="sm" id="stRepack" data-i="stRepack"></button></div>
+      </div>
+      <div>
+        <label data-i="stOnionL"></label><div class="out" id="stOnion" style="max-height:230px"></div>
+        <div class="btns"><button class="sm" id="stCopyOnion" data-i="stCopyOnion"></button></div>
+        <div class="kv" id="stOnionInfo"></div>
+        <div class="hops" id="stHops" style="grid-template-columns:repeat(2,1fr)"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 data-i="st4H"></h2>
+    <label data-i="stBalAddrL"></label>
+    <input id="stBalAddr" spellcheck="false" style="font-family:monospace">
+    <div class="btns"><button class="pri" id="stBal" data-i="stBal"></button></div>
+    <div class="out" id="stBalOut" style="margin-top:10px;font-family:inherit;color:var(--txt)"></div>
+    <div class="note" data-i="st4N"></div>
+  </section>
+
+  <section class="card">
+    <h2 data-i="st5H"></h2>
+    <label data-i="stOpenL"></label>
+    <textarea id="stOpenIn" class="rn" spellcheck="false" data-ip="stOpenP"></textarea>
+    <div class="btns"><button class="pri" id="stOpen" data-i="stOpen"></button><button class="sm" id="stTamper" data-i="stTamper"></button></div>
+    <div class="out" id="stOpenOut" style="margin-top:10px;font-family:inherit"></div>
+    <div id="stClaim" hidden>
+      <label data-i="stClaimL"></label>
+      <div class="out" id="stClaimCmd" style="font-family:monospace;color:var(--ice);font-size:12px;max-height:150px"></div>
+      <div class="btns"><button class="sm" id="stDl" data-i="stDl"></button></div>
+    </div>
+  </section>
+
+  <section class="card full">
+    <h2 data-i="stSecH"></h2>
+    <div class="secgrid">
+      <div><b class="okc" data-i="stHidH"></b><ul id="stHid"></ul></div>
+      <div><b class="warn" data-i="stNotH"></b><ul id="stNot"></ul></div>
+    </div>
   </section>
 </main>
 <footer>
@@ -208,7 +306,7 @@ function applyLang() {
   document.querySelectorAll('[data-ip]').forEach(e => e.placeholder = t(e.dataset.ip));
   document.getElementById('lru').classList.toggle('on', lang === 'ru');
   document.getElementById('len').classList.toggle('on', lang === 'en');
-  updatePad(); renderHops(-1);
+  updatePad(); renderHops(-1); stRefresh();
 }
 
 // ───────────────────────── руны (как в src/runes.js) ─────────────────────────
@@ -461,12 +559,298 @@ async function playRoute() {
   pkt.setAttribute('x', 110); pkt.textContent = 'ᚹᚨᛚᚲᚠᚢᚦᚨᚱᚲ'; playing = false;
 }
 
+const K512 = [0x428a2f98d728ae22n,0x7137449123ef65cdn,0xb5c0fbcfec4d3b2fn,0xe9b5dba58189dbbcn,0x3956c25bf348b538n,0x59f111f1b605d019n,0x923f82a4af194f9bn,0xab1c5ed5da6d8118n,0xd807aa98a3030242n,0x12835b0145706fben,0x243185be4ee4b28cn,0x550c7dc3d5ffb4e2n,0x72be5d74f27b896fn,0x80deb1fe3b1696b1n,0x9bdc06a725c71235n,0xc19bf174cf692694n,0xe49b69c19ef14ad2n,0xefbe4786384f25e3n,0x0fc19dc68b8cd5b5n,0x240ca1cc77ac9c65n,0x2de92c6f592b0275n,0x4a7484aa6ea6e483n,0x5cb0a9dcbd41fbd4n,0x76f988da831153b5n,0x983e5152ee66dfabn,0xa831c66d2db43210n,0xb00327c898fb213fn,0xbf597fc7beef0ee4n,0xc6e00bf33da88fc2n,0xd5a79147930aa725n,0x06ca6351e003826fn,0x142929670a0e6e70n,0x27b70a8546d22ffcn,0x2e1b21385c26c926n,0x4d2c6dfc5ac42aedn,0x53380d139d95b3dfn,0x650a73548baf63den,0x766a0abb3c77b2a8n,0x81c2c92e47edaee6n,0x92722c851482353bn,0xa2bfe8a14cf10364n,0xa81a664bbc423001n,0xc24b8b70d0f89791n,0xc76c51a30654be30n,0xd192e819d6ef5218n,0xd69906245565a910n,0xf40e35855771202an,0x106aa07032bbd1b8n,0x19a4c116b8d2d0c8n,0x1e376c085141ab53n,0x2748774cdf8eeb99n,0x34b0bcb5e19b48a8n,0x391c0cb3c5c95a63n,0x4ed8aa4ae3418acbn,0x5b9cca4f7763e373n,0x682e6ff3d6b2b8a3n,0x748f82ee5defb2fcn,0x78a5636f43172f60n,0x84c87814a1f0ab72n,0x8cc702081a6439ecn,0x90befffa23631e28n,0xa4506cebde82bde9n,0xbef9a3f7b2c67915n,0xc67178f2e372532bn,0xca273eceea26619cn,0xd186b8c721c0c207n,0xeada7dd6cde0eb1en,0xf57d4f7fee6ed178n,0x06f067aa72176fban,0x0a637dc5a2c898a6n,0x113f9804bef90daen,0x1b710b35131c471bn,0x28db77f523047d84n,0x32caab7b40c72493n,0x3c9ebe0a15c9bebcn,0x431d67c49c100d4cn,0x4cc5d4becb3e42b6n,0x597f299cfc657e2an,0x5fcb6fab3ad6faecn,0x6c44198c4a475817n];
+const H512 = [0x6a09e667f3bcc908n,0xbb67ae8584caa73bn,0x3c6ef372fe94f82bn,0xa54ff53a5f1d36f1n,0x510e527fade682d1n,0x9b05688c2b3e6c1fn,0x1f83d9abfb41bd6bn,0x5be0cd19137e2179n];
+// ── тексты вкладки Stealth ──
+Object.assign(T.ru, {
+  tabEnc:'ᚹ Шифратор', tabSt:'ᛋ Стелс-перевод VALK',
+  stH:'Стелс-перевод VALK — анонимные одноразовые адреса Solana', stIntro:'Получатель публикует мета-адрес valk-stealth:… Отправитель на его основе создаёт ОДНОРАЗОВЫЙ адрес Solana (X25519 → HKDF → Ed25519), кладёт туда VALK/SOL и шлёт получателю «рунический чек» через луковую сеть Odin → Heimdall → Loki → Freya. Только получатель выводит одноразовый ключ и забирает средства. Сеть: Solana devnet (тестовые токены).',
+  st1H:'1 · Мета-адрес получателя (твой)', stMetaL:'Мета-адрес valk-stealth:… (его можно публиковать)', stCopyMeta:'Копировать мета-адрес',
+  st1N:'Выводится из твоего секретного ключа ValkNet. Ключ сканирования отделён от ключа сообщений (HKDF), поэтому адрес в блокчейне не связывается с твоим основным кошельком.',
+  st2H:'2 · Создать одноразовый адрес и чек', stToL:'Мета-адрес получателя — по умолчанию твой', stAssetL:'Актив', stMintL:'Mint токена (devnet VALK по умолчанию)', stAmtL:'Сумма', stMemoL:'Мемо (в чеке, не в блокчейне)', stMemoP:'необязательно',
+  stViaL:'Отправить через 4 узла (Heimdall и Loki — демо-ретрансляторы в этой сессии)', stMake:'ᛋ Создать стелс-адрес и чек',
+  st3H:'Результат: адрес и рунический чек', stAddrL:'Одноразовый адрес Solana', stCopyAddr:'Копировать адрес', stExp:'Solana Explorer ↗', stEphL:'Эфемерный ключ E (внутри чека)',
+  stCmdL:'Команды для перевода (Solana CLI, devnet)', stSigL:'Подпись транзакции (после перевода — чтобы получатель увидел tx)', stSigP:'Base58-подпись', stRepack:'Добавить подпись и переупаковать чек',
+  stOnionL:'Рунический луковый чек', stCopyOnion:'Копировать руны', stOnionOk:'Готово', stViaOn:'4 узла', stViaOff:'прямая доставка',
+  stSeesOdin:'создаёт слои, знает путь', stSeesRelay:'видит только руны и следующий хоп', stSeesFreya:'открывает чек и выводит одноразовый ключ',
+  st4H:'3 · Живой баланс в devnet', stBalAddrL:'Адрес Solana', stBal:'Проверить баланс (devnet RPC)', st4N:'Запрос идёт напрямую из браузера на https://api.devnet.solana.com: SOL и токен VALK этого адреса.',
+  st5H:'4 · Получатель: восстановить адрес из рун', stOpenL:'Рунический чек (ᛚᚢᚲ…)', stOpenP:'ᛚᚢᚲ…', stOpen:'ᛟ Открыть моим ключом', stTamper:'Подменить 1 руну (тест)',
+  stClaimL:'Как забрать средства (одноразовый ключ → твой кошелёк)', stDl:'Скачать Solana keypair JSON (секрет!)', stDest:'твой кошелёк',
+  stGasC:'SOL «на газ» для клейма', stRepacked:'Чек переупакован с подписью',
+  stOpenOk:'Чек открыт, одноразовый ключ выведен', stMatch:'совпал с чеком', stHopsN:'снято слоёв ретрансляторов', stMismatch:'Адрес из чека не совпал с выведенным — чек подделан', stDlConfirm:'Файл содержит секретный ключ одноразового кошелька. Скачать?',
+  stBadMeta:'Некорректный мета-адрес (нужен valk-stealth:…)', stBadMint:'Некорректный mint', stBadAmt:'Некорректная сумма', stBadMemo:'Мемо слишком длинное', stBadSize:'Чек слишком велик', stNotForYou:'Не удалось открыть: чек предназначен не этому ключу или изменён', stBadNote:'Это не чек Stealth VALK',
+  stBadAddr:'Некорректный адрес Solana', stRpcErr:'Не удалось запросить devnet RPC:', stToken:'токен',
+  stSecH:'Честная модель безопасности',
+  stHidH:'✔ Что скрыто', stNotH:'⚠ Что НЕ скрыто / ограничения',
+  stHid:['Связь между одноразовым адресом и главным кошельком получателя: без ключа сканирования (Diffie-Hellman) её не вывести.', 'Каждый платёж — новый, не связанный с предыдущими адрес.', 'Мемо, сумма, mint и подпись транзакции едут только внутри рунического чека (AEAD, sealed sender, padding 512 Б).', 'Маршрут: ретрансляторы видят лишь руны и следующий хоп; пакет всегда одного размера.'],
+  stNot:['Сам перевод в Solana публичен: сумма, mint, одноразовый адрес и кошелёк-источник видны в обозревателе.', 'Одноразовый ключ знает и отправитель (он тоже считает DH) — он технически может забрать средства первым. Чек — доверительный.', 'Полная приватность отправителя требует релеера/пула (shielded pool, mixer) — в прототипе их нет.', 'Забирая средства на свой основной кошелёк, ты оставляешь ончейн-связь; используй свежий кошелёк или релеер. Комиссию за клейм лучше оплатить «газом» от отправителя, а не своим кошельком.', 'JS-реализация не constant-time и не аудирована; сеть devnet — токены тестовые.'],
+});
+Object.assign(T.en, {
+  tabEnc:'ᚹ Encryptor', tabSt:'ᛋ Stealth VALK',
+  stH:'Stealth VALK transfer — anonymous one-time Solana addresses', stIntro:'The recipient publishes a valk-stealth:… meta-address. The sender derives a ONE-TIME Solana address from it (X25519 → HKDF → Ed25519), puts VALK/SOL there and sends the recipient a “runic cheque” through the Odin → Heimdall → Loki → Freya onion network. Only the recipient derives the one-time key and claims the funds. Network: Solana devnet (test tokens).',
+  st1H:'1 · Recipient meta-address (yours)', stMetaL:'Meta-address valk-stealth:… (safe to publish)', stCopyMeta:'Copy meta-address',
+  st1N:'Derived from your ValkNet secret key. The scan key is domain-separated from the messaging key (HKDF), so the on-chain address cannot be linked to your main wallet.',
+  st2H:'2 · Create a one-time address and cheque', stToL:'Recipient meta-address — defaults to yours', stAssetL:'Asset', stMintL:'Token mint (devnet VALK by default)', stAmtL:'Amount', stMemoL:'Memo (inside the cheque, not on-chain)', stMemoP:'optional',
+  stViaL:'Send through 4 hops (Heimdall & Loki are demo relays for this session)', stMake:'ᛋ Create stealth address & cheque',
+  st3H:'Result: address and runic cheque', stAddrL:'One-time Solana address', stCopyAddr:'Copy address', stExp:'Solana Explorer ↗', stEphL:'Ephemeral key E (inside the cheque)',
+  stCmdL:'Transfer commands (Solana CLI, devnet)', stSigL:'Transaction signature (after sending — so the recipient sees the tx)', stSigP:'Base58 signature', stRepack:'Add signature & repack cheque',
+  stOnionL:'Runic onion cheque', stCopyOnion:'Copy runes', stOnionOk:'Ready', stViaOn:'4 hops', stViaOff:'direct delivery',
+  stSeesOdin:'builds the layers, knows the path', stSeesRelay:'sees only runes and the next hop', stSeesFreya:'opens the cheque, derives the one-time key',
+  st4H:'3 · Live devnet balance', stBalAddrL:'Solana address', stBal:'Check balance (devnet RPC)', st4N:'The browser queries https://api.devnet.solana.com directly: SOL and VALK token of this address.',
+  st5H:'4 · Recipient: recover the address from the runes', stOpenL:'Runic cheque (ᛚᚢᚲ…)', stOpenP:'ᛚᚢᚲ…', stOpen:'ᛟ Open with my key', stTamper:'Tamper 1 rune (test)',
+  stClaimL:'How to claim (one-time key → your wallet)', stDl:'Download Solana keypair JSON (secret!)', stDest:'your wallet',
+  stGasC:'SOL “for gas” for the claim', stRepacked:'Cheque repacked with the signature',
+  stOpenOk:'Cheque opened, one-time key derived', stMatch:'matches the cheque', stHopsN:'relay layers peeled', stMismatch:'The address in the cheque does not match the derived one — forged cheque', stDlConfirm:'The file contains the one-time wallet’s secret key. Download?',
+  stBadMeta:'Invalid meta-address (expected valk-stealth:…)', stBadMint:'Invalid mint', stBadAmt:'Invalid amount', stBadMemo:'Memo too long', stBadSize:'Cheque too large', stNotForYou:'Cannot open: the cheque is for another key or was modified', stBadNote:'Not a Stealth VALK cheque',
+  stBadAddr:'Invalid Solana address', stRpcErr:'devnet RPC request failed:', stToken:'token',
+  stSecH:'Honest security model',
+  stHidH:'✔ What is hidden', stNotH:'⚠ What is NOT hidden / limitations',
+  stHid:['The link between the one-time address and the recipient’s main wallet: it cannot be derived without the scan key (Diffie-Hellman).', 'Every payment goes to a fresh, unlinkable address.', 'Memo, amount, mint and tx signature travel only inside the runic cheque (AEAD, sealed sender, 512 B padding).', 'Routing: relays see only runes and the next hop; the packet size is constant.'],
+  stNot:['The Solana transfer itself is public: amount, mint, one-time address and the funding wallet are visible in the explorer.', 'The sender also knows the one-time key (it computes the same DH) and could technically sweep first. The cheque is trust-based.', 'Full sender privacy needs a relayer/pool (shielded pool, mixer) — not in this prototype.', 'Sweeping to your main wallet leaves an on-chain link; use a fresh wallet or a relayer. Pay the claim fee with “gas” dropped by the sender, not from your own wallet.', 'The JS implementation is not constant-time or audited; devnet tokens are test tokens.'],
+});
+// ───────────────────────── Stealth VALK (совместимо с src/stealth.js) ─────────────────────────
+const SHA512_CONST = { K: K512, H: H512 };
+function sha512(data) {
+  const M = (1n << 64n) - 1n, rotr = (x, n) => ((x >> n) | (x << (64n - n))) & M;
+  const l = data.length, padLen = ((l + 17 + 127) >> 7) << 7, m = new Uint8Array(padLen);
+  m.set(data); m[l] = 0x80; const dv = new DataView(m.buffer); dv.setBigUint64(padLen - 8, BigInt(l) * 8n);
+  const h = [...SHA512_CONST.H], w = new Array(80);
+  for (let o = 0; o < padLen; o += 128) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getBigUint64(o + i * 8);
+    for (let i = 16; i < 80; i++) {
+      const a = w[i - 15], b = w[i - 2];
+      w[i] = (w[i - 16] + (rotr(a, 1n) ^ rotr(a, 8n) ^ (a >> 7n)) + w[i - 7] + (rotr(b, 19n) ^ rotr(b, 61n) ^ (b >> 6n))) & M;
+    }
+    let [a, b, c, d, e, f, g, hh] = h;
+    for (let i = 0; i < 80; i++) {
+      const t1 = (hh + (rotr(e, 14n) ^ rotr(e, 18n) ^ rotr(e, 41n)) + ((e & f) ^ ((~e & M) & g)) + SHA512_CONST.K[i] + w[i]) & M;
+      const t2 = ((rotr(a, 28n) ^ rotr(a, 34n) ^ rotr(a, 39n)) + ((a & b) ^ (a & c) ^ (b & c))) & M;
+      hh = g; g = f; f = e; e = (d + t1) & M; d = c; c = b; b = a; a = (t1 + t2) & M;
+    }
+    [a, b, c, d, e, f, g, hh].forEach((v, i) => { h[i] = (h[i] + v) & M; });
+  }
+  const out = new Uint8Array(64), ov = new DataView(out.buffer); h.forEach((v, i) => ov.setBigUint64(i * 8, v)); return out;
+}
+// Ed25519 (RFC 8032): публичный ключ из seed — нужен, чтобы получить адрес Solana
+const ED_D = mod(-121665n * inv(121666n)), ED_D2 = mod(2n * ED_D);
+const ED_G = [15112221349535400772501151409588531511454012693041857206046113283949847762202n, 46316835694926478169428394003475163141307993866256225615783033603165251855960n];
+ED_G.push(1n, mod(ED_G[0] * ED_G[1]));
+function edAdd(p, q) {
+  const A = mod((p[1] - p[0]) * (q[1] - q[0])), B = mod((p[1] + p[0]) * (q[1] + q[0])), C = mod(p[3] * ED_D2 * q[3]), D = mod(2n * p[2] * q[2]);
+  const E = B - A, F = D - C, G = D + C, H = B + A;
+  return [mod(E * F), mod(G * H), mod(F * G), mod(E * H)];
+}
+function edMul(k, pt) { let r = [0n, 1n, 1n, 0n], a = pt; while (k > 0n) { if (k & 1n) r = edAdd(r, a); a = edAdd(a, a); k >>= 1n; } return r; }
+function edPubFromSeed(seed) {
+  const s = sha512(seed).slice(0, 32); s[0] &= 248; s[31] &= 127; s[31] |= 64;
+  const pt = edMul(leToBig(s), ED_G), zi = inv(pt[2]), x = mod(pt[0] * zi), y = mod(pt[1] * zi), out = bigToLe(y, 32);
+  out[31] |= Number(x & 1n) << 7; return out;
+}
+// Base58 (алфавит Solana)
+const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+function b58enc(b) { let n = 0n; for (const x of b) n = (n << 8n) | BigInt(x); let s = ''; while (n > 0n) { s = B58[Number(n % 58n)] + s; n /= 58n; } for (const x of b) { if (x === 0) s = '1' + s; else break; } return s; }
+function b58dec(str) {
+  let n = 0n; for (const c of str) { const i = B58.indexOf(c); if (i < 0) throw new Error('b58'); n = n * 58n + BigInt(i); }
+  let hex = n.toString(16); if (hex.length % 2) hex = '0' + hex; const body = n === 0n ? [] : hex.match(/../g).map(h => parseInt(h, 16));
+  let lead = 0; for (const c of str) { if (c === '1') lead++; else break; } return Uint8Array.from([...new Array(lead).fill(0), ...body]);
+}
+const isSolAddr = (s) => { try { return b58dec(s).length === 32; } catch (_) { return false; } };
+
+const META = 'valk-stealth:', INFO_SCAN = enc8.encode('valknet/stealth/v1/scan'), INFO_SEED = enc8.encode('valknet/stealth/v1/ed25519-seed');
+const NOTE_KIND = 'valk-stealth/1', NOTE_MAX = BUCKET - 20, MEMO_MAX = 100, VALK_MINT = '8LBPjSjXZ4MCRb8XsroUPsJV4r9BMcbwez9CU65ELgPq';
+const TOKEN22 = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb', DEVNET_RPC = 'https://api.devnet.solana.com';
+const scanOf = (sk) => { const s = hkdf(sk, new Uint8Array(0), INFO_SCAN, 32); return { sk: s, pk: pubFromPriv(s) }; };
+const metaOf = (sk) => META + encodeWithChecksum(cat(pubFromPriv(sk), scanOf(sk).pk), 2);
+function parseMeta(m) {
+  m = m.trim(); if (!m.startsWith(META)) throw new Error('meta');
+  const b = decodeWithChecksum(m.slice(META.length), 2); if (b.length !== 64) throw new Error('meta'); return { route: b.slice(0, 32), scan: b.slice(32) };
+}
+const seedOf = (shared, E, scanPk) => hkdf(shared, cat(E, scanPk), INFO_SEED, 32);
+function stealthCreate(meta) {
+  const { route, scan } = parseMeta(meta), e = rnd(32), E = pubFromPriv(e);
+  return { E, route, address: b58enc(edPubFromSeed(seedOf(dh(e, scan), E, scan))) };
+}
+function stealthDerive(sk, E) {
+  const sc = scanOf(sk), seed = seedOf(dh(sc.sk, E), E, sc.pk), pub = edPubFromSeed(seed);
+  return { seed, pub, address: b58enc(pub) };
+}
+function toBase(ui, dec = 9) {
+  const m = /^(\d+)(?:\.(\d+))?$/.exec(ui.trim()); if (!m || (m[2] || '').length > dec) throw new Error('amount');
+  return (BigInt(m[1]) * 10n ** BigInt(dec) + BigInt((m[2] || '').padEnd(dec, '0') || '0')).toString();
+}
+function fromBase(b, dec = 9) { const s = BigInt(b).toString().padStart(dec + 1, '0'), f = s.slice(s.length - dec).replace(/0+$/, ''); return s.slice(0, s.length - dec) + (f ? '.' + f : ''); }
+function buildNote({ E, address, mint, amount, memo, sig }) {
+  const text = JSON.stringify({ v: 1, k: NOTE_KIND, e: b58enc(E), a: address, m: mint, n: amount, d: 9, x: memo, s: sig || null, c: 'devnet' });
+  if (enc8.encode(memo).length > MEMO_MAX) throw new Error('memo');
+  if (enc8.encode(text).length > NOTE_MAX) throw new Error('size'); return text;
+}
+function parseNote(text) {
+  const o = JSON.parse(text); if (!o || o.k !== NOTE_KIND || o.v !== 1 || !isSolAddr(o.e) || !isSolAddr(o.a)) throw new Error('note');
+  if (o.m !== 'SOL' && !isSolAddr(o.m)) throw new Error('note');
+  if (o.s && b58dec(o.s).length !== 64) throw new Error('note');
+  if (!/^\d+$/.test(String(o.n))) throw new Error('note');
+  return { E: b58dec(o.e), address: o.a, mint: o.m, amount: String(o.n), decimals: Number.isInteger(o.d) && o.d >= 0 && o.d <= 18 ? o.d : 9, memo: String(o.x || ''), sig: o.s || null };
+}
+// луковые слои (как src/onion.js)
+const OMAGIC = 'ᛚᚢᚲ', MAXL = 4, SLOT = 320, PHDR = 1 + 32 + 2 + SLOT, STEP = 32 + 16 + PHDR, INFO_O = enc8.encode('valknet/onion/v1');
+const layerKey = (shared, e, pub) => kdf(shared, cat(e, pub), INFO_O);
+function wrapLayer(nodePub, payload) {
+  const e = rnd(32), E = pubFromPriv(e);
+  return cat(E, seal(layerKey(dh(e, nodePub), E, nodePub), cat(enc8.encode(OMAGIC), E, nodePub), payload));
+}
+function onionWrap(core, recipientPub, relayPubs) {
+  const L = relayPubs.length + 1, W = MAXL * STEP + core.length, lenBuf = (n) => Uint8Array.of(n >> 8, n & 255), z = (n) => new Uint8Array(n);
+  let payload = cat(Uint8Array.of(2), z(32), lenBuf(core.length), z(SLOT), core);
+  payload = cat(payload, z(W - (L - 1) * STEP - 48 - payload.length));
+  let layer = wrapLayer(recipientPub, payload), next = recipientPub;
+  for (let i = relayPubs.length - 1; i >= 0; i--) { payload = cat(Uint8Array.of(1), next, lenBuf(layer.length), z(SLOT), layer); layer = wrapLayer(relayPubs[i], payload); next = relayPubs[i]; }
+  const frame = cat(layer, rnd(W - layer.length));
+  return { onion: OMAGIC + encodeWithChecksum(frame), size: frame.length, next };
+}
+function onionPeel(onion, sk) {
+  const me = pubFromPriv(sk), p = onion.replace(/\s+/g, ''); if (!p.startsWith(OMAGIC)) throw new Error('magic');
+  const frame = decodeWithChecksum(p.slice(OMAGIC.length)), W = frame.length, eph = frame.subarray(0, 32);
+  const k = layerKey(dh(sk, eph), eph, me), aad = cat(enc8.encode(OMAGIC), eph, me);
+  for (let d = 0; d < MAXL; d++) {
+    const S = W - d * STEP; if (S <= 48) break; let pl; try { pl = open(k, aad, frame.subarray(32, S)); } catch (_) { continue; }
+    const len = (pl[33] << 8) | pl[34], inner = pl.subarray(PHDR, PHDR + len); if (inner.length !== len) break;
+    if (pl[0] === 2) return { type: 'deliver', frame: inner.slice() };
+    if (pl[0] === 1) return { type: 'forward', next: addrOf(pl.slice(1, 33)), onion: OMAGIC + encodeWithChecksum(cat(inner, rnd(W - inner.length))), size: W };
+    break;
+  }
+  throw new Error('layer');
+}
+
+// ── UI ──
+const ST_NODES = ['Odin', 'Heimdall', 'Loki', 'Freya'];
+let stRelays = [], stLast = null, stOpened = null;
+function stCmds(note) {
+  const amt = fromBase(note.amount, note.decimals);
+  if (note.mint === 'SOL') return [`solana transfer ${note.address} ${amt} --url devnet --allow-unfunded-recipient`];
+  return [`spl-token transfer --program-id ${TOKEN22} ${note.mint} ${amt} ${note.address} --fund-recipient --allow-unfunded-recipient --url devnet`,
+    `solana transfer ${note.address} 0.003 --url devnet --allow-unfunded-recipient   # ${t('stGasC')}`];
+}
+function stSweepCmds(note, kpFile = 'stealth-keypair.json') {
+  const c = []; if (note.mint !== 'SOL') c.push(`spl-token transfer --program-id ${TOKEN22} ${note.mint} ALL <${t('stDest')}> --owner ${kpFile} --fee-payer ${kpFile} --fund-recipient --allow-unfunded-recipient --url devnet`);
+  c.push(`solana transfer --keypair ${kpFile} <${t('stDest')}> ALL --allow-unfunded-recipient --url devnet`); return c;
+}
+function stOut(el, text, cls) { el.style.display = ''; setOut(el, text, cls); }
+function stMint() { return $('stAsset').value === 'sol' ? 'SOL' : $('stMint').value.trim(); }
+function stBuildFromParts(sig) {
+  const p = stLast.parts, note = buildNote({ E: p.E, address: p.address, mint: p.mint, amount: p.amount, memo: p.memo, sig });
+  const relays = stRelays.map(r => r.pk), senderSk = rnd(32);
+  const core = encryptPacket(note, senderSk, p.route).frame, w = onionWrap(core, p.route, relays);
+  stLast.note = note; stLast.onion = w.onion; stLast.size = w.size; stLast.sig = sig || null; return w;
+}
+function stRender() {
+  if (!stLast) return; const n = parseNote(stLast.note);
+  $('stRes').hidden = false; $('stAddr').textContent = stLast.parts.address; $('stEph').textContent = b58enc(stLast.parts.E);
+  $('stExp').href = `https://explorer.solana.com/address/${stLast.parts.address}?cluster=devnet`;
+  $('stCmd').textContent = stCmds(n).join('\n'); $('stOnion').textContent = stLast.onion;
+  $('stOnionInfo').innerHTML = `<b>${t('stOnionOk')}</b> · ${[...stLast.onion].length} ${t('runes')} · ${stLast.size} ${t('sizeLbl')} · ${stRelays.length ? t('stViaOn') : t('stViaOff')}`;
+  $('stHops').innerHTML = ST_NODES.map((nm, i) => {
+    const sees = i === 0 ? t('stSeesOdin') : i < 3 ? t('stSeesRelay') : t('stSeesFreya');
+    return `<div class="hop"><b>${nm}</b><div class="kv">${sees}</div><div class="kv">${t('same')}: <b>${stLast.size} ${t('sizeLbl')}</b></div></div>`;
+  }).join('');
+  $('stBalAddr').value = stLast.parts.address; $('stOpenIn').value = stLast.onion;
+}
+function stMake() {
+  const msg = $('stOutMsg'); msg.style.display = 'none';
+  try {
+    const meta = $('stTo').value.trim(), mint = stMint(); parseMeta(meta);
+    if (mint !== 'SOL' && !isSolAddr(mint)) throw new Error('mint');
+    const amount = toBase($('stAmt').value); if (BigInt(amount) <= 0n) throw new Error('amount');
+    const s = stealthCreate(meta);
+    stRelays = $('stVia').checked ? [{ sk: rnd(32) }, { sk: rnd(32) }].map(r => ({ ...r, pk: pubFromPriv(r.sk) })) : [];
+    stLast = { owner: addrOf(id.pk), parts: { ...s, mint, amount, memo: $('stMemo').value } };
+    stBuildFromParts(null); stOpened = null; $('stOpenOut').textContent = ''; $('stOpenOut').className = 'out'; $('stClaim').hidden = true; $('stBalOut').textContent = '';
+    stRender();
+  } catch (e) { stOut(msg, stErr(e), 'err'); }
+}
+function stErr(e) {
+  const m = { meta: 'stBadMeta', mint: 'stBadMint', amount: 'stBadAmt', memo: 'stBadMemo', size: 'stBadSize', magic: 'badPkt', layer: 'stNotForYou', auth: 'stNotForYou', checksum: 'badPkt', delim: 'badPkt', rune: 'badPkt', tail: 'badPkt', note: 'stBadNote', b58: 'stBadNote', frame: 'badPkt', short: 'stNotForYou' };
+  return t(m[e.message] || 'stBadNote');
+}
+function stRepack() {
+  if (!stLast) return; const sig = $('stSig').value.trim();
+  try { if (sig && b58dec(sig).length !== 64) throw new Error('note'); stBuildFromParts(sig || null); stRender(); toast(t('stRepacked')); } catch (e) { stOut($('stOutMsg'), stErr(e), 'err'); }
+}
+async function stBalance() {
+  const addr = $('stBalAddr').value.trim(), out = $('stBalOut');
+  if (!isSolAddr(addr)) { setOut(out, t('stBadAddr'), 'err'); return; }
+  const mint = stLast && stLast.parts.mint !== 'SOL' ? stLast.parts.mint : (stMint() === 'SOL' ? null : stMint());
+  out.className = 'out'; out.textContent = '…';
+  const call = async (method, params) => {
+    const r = await fetch(DEVNET_RPC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+    const j = await r.json(); if (j.error) throw new Error(j.error.message); return j.result;
+  };
+  try {
+    const [b, tk] = await Promise.all([call('getBalance', [addr, { commitment: 'confirmed' }]), mint && isSolAddr(mint) ? call('getTokenAccountsByOwner', [addr, { mint }, { encoding: 'jsonParsed', commitment: 'confirmed' }]) : { value: [] }]);
+    let amt = 0n, dec = 9; for (const a of tk.value) { const x = a.account.data.parsed.info.tokenAmount; amt += BigInt(x.amount); dec = x.decimals; }
+    out.className = 'out ok'; out.innerHTML = `<div>SOL: <b>${(Number(b.value) / 1e9).toString()}</b></div>` + (mint ? `<div>${mint === VALK_MINT ? 'VALK' : t('stToken')}: <b>${fromBase(amt, dec)}</b></div>` : '') +
+      `<div class="kv"><a class="lnk" target="_blank" rel="noopener" href="https://explorer.solana.com/address/${addr}?cluster=devnet">Solana Explorer (devnet)</a> · RPC: api.devnet.solana.com</div>`;
+  } catch (e) { setOut(out, t('stRpcErr') + ' ' + (e.message || ''), 'err'); }
+}
+function stOpenNow(tamper) {
+  const out = $('stOpenOut'); let v = $('stOpenIn').value.trim(); $('stClaim').hidden = true; stOpened = null;
+  try {
+    if (tamper) { const f = decodeWithChecksum(v.replace(/\s+/g, '').slice(OMAGIC.length)); const g = Uint8Array.from(f); g[Math.min(700, g.length - 1)] ^= 1; v = OMAGIC + encodeWithChecksum(g); $('stOpenIn').value = v; }
+    let frame, cur = v, hops = 0;
+    if (v.replace(/\s+/g, '').startsWith(MAGIC)) frame = decodeWithChecksum(v.replace(/\s+/g, '').slice(MAGIC.length));
+    else for (let i = 0; i <= stRelays.length + 1 && !frame; i++) {
+      try { const r = onionPeel(cur, id.sk); if (r.type === 'deliver') { frame = r.frame; break; } } catch (_) {}
+      const rl = stRelays[i]; if (!rl) throw new Error('layer');
+      cur = onionPeel(cur, rl.sk).onion; hops++;
+    }
+    const pk = openPacket(MAGIC + encodeWithChecksum(frame), id.sk), note = parseNote(pk.text), kp = stealthDerive(id.sk, note.E);
+    if (kp.address !== note.address) throw new Error('mismatch');
+    stOpened = { note, kp };
+    out.className = 'out ok';
+    out.innerHTML = `<div><b>${t('stOpenOk')}</b></div><div class="kv">${t('stAddrL')}: <b style="font-family:monospace">${note.address}</b> ✔ ${t('stMatch')}</div>` +
+      `<div class="kv">${t('stAmtL')}: <b>${fromBase(note.amount, note.decimals)}</b> ${note.mint === 'SOL' ? 'SOL' : (note.mint === VALK_MINT ? 'VALK' : 'token')}</div>` +
+      `<div class="kv">${t('stMemoL')}: <b></b></div><div class="kv">${t('from')}: <span class="rn">${pk.sender.slice(0, 22)}…</span> · ${t('stHopsN')}: ${hops}</div>` +
+      (note.sig ? `<div class="kv"><a class="lnk" target="_blank" rel="noopener" href="https://explorer.solana.com/tx/${note.sig}?cluster=devnet">tx</a></div>` : '');
+    out.querySelectorAll('.kv b')[2].textContent = note.memo || '—';
+    $('stBalAddr').value = note.address; $('stClaim').hidden = false; $('stClaimCmd').textContent = stSweepCmds(note).join('\n');
+  } catch (e) { setOut(out, e.message === 'mismatch' ? t('stMismatch') : stErr(e), 'err'); }
+}
+function stDownload() {
+  if (!stOpened) return; if (!confirm(t('stDlConfirm'))) return;
+  const arr = JSON.stringify([...stOpened.kp.seed, ...stOpened.kp.pub]), a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([arr], { type: 'application/json' })); a.download = 'stealth-keypair.json'; document.body.appendChild(a); a.click(); a.remove();
+}
+function stRefresh() {
+  if (stLast && stLast.owner !== addrOf(id.pk)) { stLast = null; stOpened = null; $('stRes').hidden = true; $('stClaim').hidden = true; }
+  $('stMeta').textContent = metaOf(id.sk);
+  if (!$('stTo').value || $('stTo').dataset.self !== '0') { $('stTo').value = metaOf(id.sk); $('stTo').dataset.self = '1'; }
+  $('stHid').innerHTML = T[lang].stHid.map(s => `<li>${s}</li>`).join(''); $('stNot').innerHTML = T[lang].stNot.map(s => `<li>${s}</li>`).join('');
+  if (stLast) stRender();
+}
+function showTab(name) {
+  const st = name === 'st'; $('mainEnc').hidden = st; $('mainSt').hidden = !st;
+  $('tabEnc').classList.toggle('on', !st); $('tabSt').classList.toggle('on', st);
+  try { localStorage.setItem('valk.tab', name); } catch (_) {}
+  if (st) { stRefresh(); if (location.hash !== '#stealth' && !location.hash.startsWith('#valk=')) history.replaceState(null, '', '#stealth'); }
+  else if (location.hash === '#stealth') history.replaceState(null, '', location.pathname + location.search);
+}
+$('tabEnc').onclick = () => showTab('enc'); $('tabSt').onclick = () => showTab('st');
+$('stMake').onclick = stMake; $('stRepack').onclick = stRepack; $('stBal').onclick = stBalance; $('stOpen').onclick = () => stOpenNow(false); $('stTamper').onclick = () => stOpenNow(true); $('stDl').onclick = stDownload;
+$('stTo').oninput = () => { $('stTo').dataset.self = '0'; };
+$('stAsset').onchange = () => { $('stMint').disabled = $('stAsset').value === 'sol'; };
+$('stCopyMeta').onclick = () => copy(metaOf(id.sk)); $('stCopyAddr').onclick = () => stLast && copy(stLast.parts.address); $('stCopyOnion').onclick = () => stLast && copy(stLast.onion);
+
+function fromHashTab() {
+  if (location.hash === '#stealth') showTab('st');
+  else if (/^#valk=/.test(location.hash)) showTab('enc');
+}
+window.addEventListener('hashchange', fromHashTab);
+
 // ── события ──
 $('lru').onclick = () => { lang = 'ru'; localStorage.setItem('valk.lang', lang); applyLang(); };
 $('len').onclick = () => { lang = 'en'; localStorage.setItem('valk.lang', lang); applyLang(); };
 $('cAddr').onclick = () => copy(addrOf(id.pk)); $('cSk').onclick = () => copy(secretOf(id.sk));
 $('sk').onclick = () => { $('sk').style.filter = $('sk').style.filter ? '' : 'blur(5px)'; };
-$('newId').onclick = () => { if (!confirm(lang === 'ru' ? 'Старый ключ будет потерян. Создать новую личность?' : 'The old key will be lost. Create a new identity?')) return; id = newIdentity(); $('to').dataset.self = '1'; $('to').value = ''; showId(); };
+$('newId').onclick = () => { if (!confirm(lang === 'ru' ? 'Старый ключ будет потерян. Создать новую личность?' : 'The old key will be lost. Create a new identity?')) return; id = newIdentity(); $('to').dataset.self = '1'; $('to').value = ''; showId(); stRefresh(); };
 $('to').oninput = () => { $('to').dataset.self = '0'; };
 $('doEnc').onclick = doEncrypt; $('doDec').onclick = doDecrypt; $('msg').oninput = updatePad; $('play').onclick = playRoute;
 $('cPack').onclick = () => last && copy(last.packet); $('cLink').onclick = () => last && copy(linkOf(last.packet));
@@ -482,9 +866,11 @@ window.addEventListener('hashchange', fromHash);
   const a = Uint8Array.from('77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a'.match(/../g).map(h => parseInt(h, 16)));
   const b = Uint8Array.from('de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f'.match(/../g).map(h => parseInt(h, 16)));
   const ok = hex(pubFromPriv(a)) === '8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a' && hex(dh(a, b)) === '4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742' && hex(sha256(enc8.encode('abc'))).startsWith('ba7816bf');
-  if (!ok) console.error('ValkNet playground: crypto self-test FAILED');
+  const edOk = hex(edPubFromSeed(Uint8Array.from('9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60'.match(/../g).map(h => parseInt(h, 16))))) === 'd75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a' && hex(sha512(enc8.encode('abc'))).startsWith('ddaf35a193617aba') && b58enc(enc8.encode('Hello World!')) === '2NEpo7TZRRrLZSi2U';
+  if (!ok || !edOk) console.error('ValkNet playground: crypto self-test FAILED');
 })();
 id = loadId(); showId(); applyLang(); fromHash();
+showTab(location.hash === '#stealth' ? 'st' : /^#valk=/.test(location.hash) ? 'enc' : (localStorage.getItem('valk.tab') || 'enc'));
 </script>
 </body>
 </html>

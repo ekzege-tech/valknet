@@ -8,6 +8,8 @@
   "engines": { "node": ">=20" },
   "scripts": {
     "start": "node bin/valknet.js demo",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "stealth:proof": "node tools/stealth-devnet-proof.mjs",
+    "playground:test": "node tools/playground-test.mjs"
   }
 }

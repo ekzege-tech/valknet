@@ -4,6 +4,7 @@ import { newIdentity, saveIdentity, loadIdentity } from './keys.js';
 import { encrypt, decrypt, openPacket } from './crypto.js';
 import { ValkNode } from './node.js';
 import { startHub } from './hub.js';
+import { stealthMain } from './stealth-cli.js';
 
 const HELP = `ValkNet — рунически зашифрованная P2P-сеть
 
@@ -15,12 +16,14 @@ const HELP = `ValkNet — рунически зашифрованная P2P-се
   valknet send --node … --to valk:… --onion --via valk:…,valk:… "текст"  луковый (анонимный) маршрут
   valknet peer --node http://127.0.0.1:7801 --url http://127.0.0.1:7802 подружить узлы
   valknet demo [--port 7742]                           4 узла (Odin, Heimdall, Loki, Freya) + VALK + дашборд
+  valknet stealth …                                    анонимные стелс-переводы VALK (Solana devnet): valknet stealth help
 `;
 
 async function readStdin() { let s = ''; for await (const c of process.stdin) s += c; return s.trim(); }
 
 export async function main(argv) {
   const [cmd, ...rest] = argv;
+  if (cmd === 'stealth') return stealthMain(rest);
   const { values: v, positionals: pos } = parseArgs({
     args: rest, allowPositionals: true,
     options: { name: { type: 'string' }, out: { type: 'string' }, key: { type: 'string' }, to: { type: 'string' }, from: { type: 'string' },
