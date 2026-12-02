@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ValkNet — рунический луковый P2P</title>
+<style>
+/* Noto Sans Runic (SIL OFL) — чтобы руны выглядели одинаково на любой системе */
+@font-face{font-family:ValkRunic;src:url(/fonts/NotoSansRunic-Regular.woff2) format('woff2');unicode-range:U+16A0-16FF}
+:root{--bg:#07090f;--panel:#0d121c;--line:#1c2a3d;--ice:#7fd8ff;--gold:#e8b85a;--red:#ff5d6c;--green:#5dffb0;--violet:#b49bff;--mut:#7a8aa3;--txt:#d6e2f5}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1200px 600px at 70% -10%,#13243d 0,transparent 60%),var(--bg);color:var(--txt);font:14px/1.5 ValkRunic,"Segoe UI",system-ui,sans-serif;min-height:100vh}
+header{display:flex;align-items:center;gap:18px;padding:14px 26px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.logo{font-size:32px;color:var(--gold);text-shadow:0 0 18px #e8b85a66;letter-spacing:4px}
+h1{margin:0;font-size:21px;letter-spacing:6px;color:var(--ice)}
+header small{color:var(--mut);display:block;letter-spacing:1px}
+.seg{margin-left:auto;display:flex;border:1px solid var(--line);border-radius:99px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent;padding:8px 16px;color:var(--mut)}
+.seg button.on{background:linear-gradient(135deg,#1d6a96,#2a4a9a);color:#fff;font-weight:600}
+.seg button.on.onion{background:linear-gradient(135deg,#5b3aa8,#8a3a9a)}
+.badge{font-size:12px;color:var(--green);border:1px solid #1d5a42;padding:4px 10px;border-radius:99px}
+main{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;padding:16px 26px}
+@media(max-width:1000px){main{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.card h2{margin:0 0 8px;font-size:12px;letter-spacing:3px;color:var(--gold);text-transform:uppercase;font-weight:600}
+.card h2 span{color:var(--mut);letter-spacing:0;text-transform:none;font-weight:400;margin-left:8px}
+.full{grid-column:1/-1}
+svg{width:100%;height:240px;display:block}
+.edge{stroke:#27405f;stroke-width:2;stroke-dasharray:6 6}
+.nd circle.ring{fill:#0b1523;stroke:var(--ice);stroke-width:2}
+.nd.relay circle.ring{stroke:var(--violet)}
+.nd.evil circle.ring{stroke:var(--red)}
+.nd text{fill:var(--txt);text-anchor:middle}
+.nd .r{font-size:28px;fill:var(--gold)}
+.nd .nm{font-size:16px;font-weight:600}
+.nd .rl{font-size:11px;fill:var(--mut)}
+.nd .bal{font-size:13px;fill:var(--gold);font-weight:600}
+.nd .stk{font-size:11px;fill:var(--mut)}
+.nd.flash circle.ring{filter:drop-shadow(0 0 12px var(--ice))}
+.nd.slash circle.ring{filter:drop-shadow(0 0 16px var(--red))}
+.pkt{fill:var(--gold);font-size:13px;font-family:ValkRunic,monospace}
+.pkt.onion{fill:var(--violet)}
+.legend{color:var(--mut);font-size:12px}
+label{display:block;font-size:11px;color:var(--mut);margin:7px 0 3px;letter-spacing:1px}
+select,textarea,button{font:inherit;color:var(--txt);background:#08101b;border:1px solid var(--line);border-radius:10px;padding:8px 11px}
+select{width:100%}textarea{width:100%;height:64px;resize:vertical}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+@media(max-width:1000px){.row4{grid-template-columns:1fr 1fr}}
+.btns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+button{cursor:pointer;transition:.15s}
+button.pri{background:linear-gradient(135deg,#1d6a96,#2a4a9a);border-color:#3b8fc0;font-weight:600}
+body.onion button.pri{background:linear-gradient(135deg,#5b3aa8,#8a3a9a);border-color:#9a6ad0}
+button:hover{filter:brightness(1.25)}
+.chk{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:12px;color:var(--mut)}
+.chk input{accent-color:var(--red)}
+.view{border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:#080d16;min-height:170px}
+.view b{font-size:12px;letter-spacing:2px;color:var(--mut)}
+.view.relay{border-color:#3a2d5e}.view.evil{border-color:#5a2530}.view.rcv{border-color:#1d5a42}
+.kv{font-size:12px;color:var(--mut);margin-top:3px}
+.kv i{font-style:normal;color:var(--txt)}
+.runes{font-size:13px;line-height:1.3;color:var(--gold);max-height:62px;overflow:hidden;letter-spacing:1px;margin-top:5px;word-break:break-all}
+.ok{color:var(--green)}.bad{color:var(--red)}.mut{color:var(--mut)}.ice{color:var(--ice)}.vio{color:var(--violet)}.gold{color:var(--gold)}
+.hidden{color:var(--green)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:right;padding:4px 6px;border-bottom:1px solid #142033}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mut);font-weight:500;font-size:11px;letter-spacing:1px}
+.feed{max-height:120px;overflow:auto;font-size:12px;margin-top:8px}
+#log{max-height:170px;overflow:auto;font:12px/1.6 ValkRunic,monospace}
+#log div,.feed div{padding:1px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sizes{margin-top:6px;font-size:12px}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">ᚠᚢᚦᚨᚱᚲ</div>
+  <div><h1>VALKNET</h1><small>рунический луковый P2P · X25519 + ChaCha20-Poly1305 · токен VALK</small></div>
+  <div class="seg" id="modeSeg"><button data-m="direct" class="on">Обычный</button><button data-m="onion">🧅 Луковый (анонимный)</button></div>
+  <div class="badge" id="status">● подключение…</div>
+</header>
+<main>
+  <section class="card full">
+    <h2>Сеть <span>4 живых узла · HTTP-пиры · баланс и стейк в VALK</span></h2>
+    <svg id="topo" viewBox="0 0 880 240"></svg>
+    <div class="legend" id="modeHint"></div>
+  </section>
+
+  <section class="card">
+    <h2>Отправка <span>русский или английский</span></h2>
+    <div class="row">
+      <div><label>ОТПРАВИТЕЛЬ</label><select id="from"></select></div>
+      <div><label>ПОЛУЧАТЕЛЬ</label><select id="to"></select></div>
+    </div>
+    <label>СООБЩЕНИЕ</label>
+    <textarea id="text">Привет из Мидгарда! Skål, Freya ⚔️</textarea>
+    <div class="chk"><input type="checkbox" id="tamper"><label for="tamper" style="margin:0">«Злой Loki»: меняет одну руну в пути и пересчитывает контрольную сумму</label></div>
+    <div class="btns">
+      <button class="pri" id="send">ᛊ Отправить</button>
+      <button id="lokiTry">Loki пытается расшифровать</button>
+      <button id="sizeTest">Тест размера: 5 vs 200 символов</button>
+    </div>
+    <div class="sizes" id="sizes"></div>
+  </section>
+
+  <section class="card">
+    <h2>Токен VALK <span>награды ретрансляторам · слэшинг</span></h2>
+    <table><thead><tr><th>УЗЕЛ</th><th>БАЛАНС</th><th>СТЕЙК</th><th>ЗАРАБОТАЛ</th><th>ШТРАФ</th></tr></thead><tbody id="ledger"></tbody></table>
+    <div class="kv" id="totals"></div>
+    <div class="feed" id="feed"></div>
+  </section>
+
+  <section class="card full">
+    <h2>Что видит каждый узел <span id="curInfo">отправьте сообщение</span></h2>
+    <div class="row4" id="views"></div>
+  </section>
+
+  <section class="card full">
+    <h2>Журнал сети</h2>
+    <div id="log"></div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const NS = 'http://www.w3.org/2000/svg';
+const RUNE = { Odin: 'ᛟ', Heimdall: 'ᚺ', Loki: 'ᛚ', Freya: 'ᚠ' };
+let nodes = [], pos = {}, byAddr = {}, msgs = {}, alias = {}, cur = null, mode = 'direct', ledger = null, lokiEvil = false;
+const nameOf = (a) => (byAddr[a] || {}).name || (a ? a.slice(0, 12) + '…' : '?');
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const api = (p, b) => fetch(p, b === undefined ? {} : { method: 'POST', body: JSON.stringify(b) }).then((r) => r.json());
+const runeCount = (s) => [...(s || '')].length;
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; }
+
+function setMode(m) {
+  mode = m; document.body.classList.toggle('onion', m === 'onion');
+  for (const b of $('modeSeg').children) { b.classList.toggle('on', b.dataset.m === m); b.classList.toggle('onion', b.dataset.m === 'onion'); }
+  $('modeHint').innerHTML = m === 'onion'
+    ? '🧅 <b class="vio">Луковый режим:</b> Odin заворачивает сообщение в 3 слоя. Heimdall снимает свой и видит только «дальше → Loki», Loki видит только «дальше → Freya». Никто из ретрансляторов не знает одновременно отправителя и получателя, а размер пакета одинаков на каждом хопе.'
+    : '<b class="ice">Обычный режим:</b> ретрансляторы видят адрес получателя (Freya) и руны-шифртекст. Текст и отправитель скрыты (sealed sender). Каждый честный ретранслятор получает 1 VALK после доставки.';
+}
+
+function drawTopo() {
+  const svg = $('topo'); svg.innerHTML = '';
+  const order = ['Odin', 'Heimdall', 'Loki', 'Freya'];
+  order.forEach((n, i) => (pos[n] = [110 + i * 220, 78]));
+  for (let i = 0; i < 3; i++) el('line', { class: 'edge', x1: pos[order[i]][0], y1: 78, x2: pos[order[i + 1]][0], y2: 78 }, svg);
+  for (const n of nodes) {
+    const [x, y] = pos[n.name];
+    const g = el('g', { class: 'nd ' + (n.role === 'relay' ? 'relay ' : '') + (n.name === 'Loki' && lokiEvil ? 'evil' : ''), id: 'nd-' + n.name }, svg);
+    el('circle', { class: 'ring', cx: x, cy: y, r: 36 }, g);
+    el('text', { class: 'r', x, y: y + 10 }, g).textContent = RUNE[n.name];
+    el('text', { class: 'nm', x, y: y + 60 }, g).textContent = n.name;
+    el('text', { class: 'rl', x, y: y + 76 }, g).textContent = n.role === 'relay' ? (n.name === 'Loki' ? 'ретранслятор · недоверенный' : 'ретранслятор') : 'конечный узел';
+    el('text', { class: 'bal', x, y: y + 96, id: 'bal-' + n.name }, g);
+    el('text', { class: 'stk', x, y: y + 112, id: 'stk-' + n.name }, g);
+  }
+  el('g', { id: 'fly' }, svg);
+  renderLedger();
+}
+function flash(name, cls = 'flash') { const g = $('nd-' + name); if (!g) return; g.classList.add(cls); setTimeout(() => g.classList.remove(cls), 900); }
+function fly(a, b, packet, onion) {
+  if (!pos[a] || !pos[b]) return;
+  const t = el('text', { class: 'pkt' + (onion ? ' onion' : ''), x: pos[a][0], y: 30, 'text-anchor': 'middle' }, $('fly'));
+  t.textContent = [...packet].slice(onion ? 3 : 4, 10).join('') + ` · ${runeCount(packet)} рун`;
+  const t0 = performance.now(), D = 900;
+  (function step(now) {
+    const k = Math.min(1, (now - t0) / D);
+    t.setAttribute('x', pos[a][0] + (pos[b][0] - pos[a][0]) * k);
+    if (k < 1) requestAnimationFrame(step); else { t.remove(); flash(b); }
+  })(t0);
+}
+
+function renderLedger() {
+  if (!ledger) return;
+  const rows = ledger.accounts.map((a) => `<tr><td>${RUNE[a.name] || ''} ${esc(a.name)}</td><td class="gold">${a.balance}</td><td>${a.stake}</td><td class="ok">${a.earned ? '+' + a.earned : 0}</td><td class="bad">${a.slashed ? '−' + a.slashed : 0}</td></tr>`);
+  $('ledger').innerHTML = rows.join('');
+  $('totals').innerHTML = `В ожидании доставки: <i>${ledger.pending}</i> · выплачено ретрансляторам: <i>${ledger.totals.rewarded} VALK</i> · сожжено: <i>${ledger.totals.burned}</i> · в казну (слэшинг): <i>${ledger.totals.treasury}</i>`;
+  for (const a of ledger.accounts) {
+    const b = $('bal-' + a.name), s = $('stk-' + a.name);
+    if (b) b.textContent = `${a.balance} VALK`;
+    if (s) s.textContent = a.stake ? `стейк ${a.stake}${a.slashed ? ' (−' + a.slashed + ')' : ''}` : '';
+  }
+}
+function feed(e) {
+  const txt = {
+    buy: () => `🪙 ${e.name} купил анонимный ваучер (−${e.amount} VALK, слепая подпись)`,
+    claim: () => `📨 ${e.name} предъявил ваучер — ждёт подтверждения доставки`,
+    'claim-bad': () => `<span class="bad">✗ ваучер отклонён: ${esc(e.reason)}</span>`,
+    reward: () => `<span class="ok">✔ ${e.name} +${e.amount} VALK</span> — ${e.by} подтвердил доставку`,
+    slash: () => `<span class="bad">⚔ ${e.name} −${e.amount} VALK из стейка</span> — ${e.by} получил испорченный пакет`,
+    burn: () => `<span class="mut">🔥 ${e.name}: комиссия сгорела (доставки не было)</span>`,
+  }[e.kind];
+  if (!txt) return;
+  const d = document.createElement('div'); d.innerHTML = txt(); $('feed').prepend(d);
+  if (e.kind === 'slash') flash(e.name, 'slash');
+}
+
+function addLog(e) {
+  const time = new Date(e.t).toLocaleTimeString('ru-RU');
+  const m = {
+    send: () => `<span class="ice">✉ ${e.node}</span> отправил (${e.mode === 'onion' ? '🧅 луковый' : 'обычный'}), ${e.runes} рун`,
+    wire: () => `→ ${e.node} → ${e.toNode} · <span class="gold">${esc([...e.packet].slice(3, 34).join(''))}…</span>`,
+    relay: () => e.mode === 'onion' ? `<span class="vio">🧅 ${e.node}</span> снял свой слой: откуда ${e.prevName}, дальше → ${e.nextName}, ${e.runes}→${e.outRunes} рун` : `<span class="vio">👁 ${e.node}</span> видит получателя ${e.toName} и только руны`,
+    deliver: () => `<span class="ok">✔ ${e.node}</span> расшифровал: «${esc(e.text)}» от ${e.fromName}`,
+    reject: () => `<span class="bad">✗ ${e.node}</span> отклонил пакет от ${e.prevName}: ${esc(e.reason)}`,
+    tamper: () => `<span class="bad">⚠ ${e.node}</span> подменил руну`,
+    drop: () => `<span class="mut">${e.node} отбросил: ${esc(e.reason)}</span>`,
+  }[e.type];
+  if (!m) return;
+  const d = document.createElement('div'); d.innerHTML = `<span class="mut">${time}</span> ${m()}`;
+  const root = rootOf(e.id); if (root) d.onclick = () => select(root);
+  $('log').prepend(d); while ($('log').children.length > 150) $('log').lastChild.remove();
+}
+const rootOf = (id) => id && (alias[id] || id);
+
+function select(id) { cur = id; renderViews(); }
+function renderViews() {
+  const m = msgs[cur]; if (!m) return;
+  $('curInfo').textContent = `${m.mode === 'onion' ? '🧅 луковый режим' : 'обычный режим'} · ${m.from || ''} → ${m.toName || ''}`;
+  const relayView = (name) => {
+    const v = m.views[name];
+    if (!v) return `<div class="view relay"><b>${RUNE[name]} ${name.toUpperCase()}</b><div class="kv mut">не участвовал</div></div>`;
+    const cls = name === 'Loki' ? 'evil' : 'relay';
+    const onion = v.mode === 'onion';
+    return `<div class="view ${cls}"><b>${RUNE[name]} ${name.toUpperCase()} · ретранслятор</b>
+      <div class="kv">пришло от: <i>${v.prevName || '?'}</i> (сосед)</div>
+      <div class="kv">${onion ? `дальше → <i>${v.nextName}</i> (сосед)` : `получатель: <i class="bad">${v.toName}</i> (виден)`}</div>
+      <div class="kv">отправитель: <span class="hidden">скрыт</span> · получатель: ${onion && v.nextName !== m.toName ? '<span class="hidden">скрыт</span>' : onion ? '<span class="vio">только как следующий хоп</span>' : '<span class="bad">виден</span>'}</div>
+      <div class="kv">текст: <span class="hidden">не виден</span> · размер: <i>${v.runes} рун</i>${v.voucher ? ' · ваучер 1 VALK' : ''}</div>
+      <div class="runes">${esc(v.packet)}</div>${name === 'Loki' && m.lokiTry ? `<div class="kv">${m.lokiTry}</div>` : ''}</div>`;
+  };
+  const sender = `<div class="view"><b>${RUNE[m.from] || ''} ${String(m.from || '').toUpperCase()} · отправитель</b>
+    <div class="kv">текст: <i>${esc(m.text ?? '—')}</i></div>
+    <div class="kv">маршрут: <i>${(m.path || []).join(' → ')}</i></div>
+    <div class="kv">размер пакета: <i>${m.runes || '?'} рун</i> · комиссия: <i>${m.fees ?? 0} VALK</i></div>
+    <div class="runes">${esc(m.packet || '')}</div></div>`;
+  const rcvName = m.toName || 'Freya';
+  const rcv = `<div class="view rcv"><b>${RUNE[rcvName] || ''} ${rcvName.toUpperCase()} · получатель</b>
+    ${m.delivered ? `<div class="kv">расшифровано:</div><div class="ok" style="font-size:15px;margin:4px 0">${esc(m.delivered.text)}</div><div class="kv">отправитель подтверждён: <i>${m.delivered.fromName}</i></div><div class="kv">ретрансляторы получили по 1 VALK</div>`
+      : m.rejected ? `<div class="bad" style="margin-top:6px">✗ ${esc(m.rejected.reason)}</div><div class="kv">испорченный пакет пришёл от <i class="bad">${m.rejected.prevName}</i> → слэшинг стейка</div>`
+      : '<div class="kv">ожидание…</div>'}</div>`;
+  const order = m.from === 'Odin' || !m.from ? ['Heimdall', 'Loki'] : ['Loki', 'Heimdall'];
+  $('views').innerHTML = sender + order.map(relayView).join('') + rcv;
+}
+
+function onEvent(e, live) {
+  if (e.type === 'balances') { ledger = e.ledger; renderLedger(); return; }
+  if (e.type === 'ledger') { feed(e); return; }
+  if (e.type === 'relay' && e.outId) alias[e.outId] = rootOf(e.id);
+  if (e.type === 'wire' && e.inId) alias[e.id] = rootOf(e.inId);
+  const root = rootOf(e.id);
+  const m = root ? (msgs[root] ||= { id: root, views: {} }) : null;
+  if (e.type === 'plain') { m.text = e.text; m.path = e.path; m.mode = e.mode; if (cur === root) renderViews(); return; }
+  if (e.type === 'send') { Object.assign(m, { from: e.node, to: e.to, toName: e.toName, mode: e.mode, packet: e.packet, runes: e.runes, fees: e.fees }); if (live) select(root); }
+  if (e.type === 'relay') m.views[e.node] = e;
+  if (e.type === 'wire' && live) fly(e.node, e.toNode, e.packet, e.mode === 'onion');
+  if (e.type === 'deliver') m.delivered = e;
+  if (e.type === 'reject') m.rejected = e;
+  addLog(e);
+  if (m && cur === root) renderViews();
+}
+
+async function init() {
+  const st = await api('/api/state');
+  nodes = st.nodes; byAddr = Object.fromEntries(nodes.map((n) => [n.address, n])); ledger = st.ledger;
+  for (const id of ['from', 'to']) $(id).innerHTML = nodes.map((n) => `<option>${n.name}</option>`).join('');
+  $('from').value = 'Odin'; $('to').value = 'Freya';
+  lokiEvil = nodes.find((n) => n.name === 'Loki').tamper; $('tamper').checked = lokiEvil;
+  drawTopo();
+  for (const e of st.history) onEvent(e, false);
+  const sent = Object.values(msgs).filter((m) => m.from);
+  if (sent.length) { select(sent[sent.length - 1].id); if (sent[sent.length - 1].mode === 'onion') setMode('onion'); }
+  const es = new EventSource('/api/events');
+  es.onopen = () => { $('status').textContent = '● сеть активна · 4 узла'; };
+  es.onerror = () => { $('status').textContent = '● нет связи'; $('status').style.color = 'var(--red)'; };
+  es.onmessage = (ev) => onEvent(JSON.parse(ev.data), true);
+}
+for (const b of $('modeSeg').children) b.onclick = () => setMode(b.dataset.m);
+$('send').onclick = async () => {
+  const text = $('text').value, from = $('from').value, to = $('to').value;
+  if (from === to) return alert('Выберите разных отправителя и получателя');
+  const r = await api('/api/send', { from, to, text, mode });
+  if (r.error) return alert(r.error);
+};
+$('lokiTry').onclick = async () => {
+  const m = msgs[cur]; const packet = m && (m.views.Loki?.packet || m.packet);
+  if (!packet) return alert('Сначала отправьте сообщение');
+  const r = await api('/api/decrypt', { as: 'Loki', packet });
+  m.lokiTry = r.ok ? `<span class="ok">${esc(r.plaintext)}</span>` : `<span class="bad">✗ ключом Loki: ${esc(r.error)}</span>`;
+  renderViews();
+};
+$('sizeTest').onclick = async () => {
+  const a = await api('/api/encrypt', { from: 'Odin', to: 'Freya', text: 'Хэй!!' });
+  const b = await api('/api/encrypt', { from: 'Odin', to: 'Freya', text: 'Ж'.repeat(200) });
+  const x = runeCount(a.packet), y = runeCount(b.packet);
+  $('sizes').innerHTML = `5 символов → <b class="gold">${x}</b> рун · 200 символов → <b class="gold">${y}</b> рун ${x === y ? '<span class="ok">✔ одинаково — длина не выдаёт текст</span>' : '<span class="bad">разные</span>'}`;
+};
+$('tamper').onchange = async (e) => { await api('/api/tamper', { on: e.target.checked }); lokiEvil = e.target.checked; const g = $('nd-Loki'); g && g.classList.toggle('evil', lokiEvil); };
+setMode('direct');
+init();
+</script>
+</body>
+</html>

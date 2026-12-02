@@ -1,0 +1,21 @@
+{
+  "name": "ValkNet",
+  "symbol": "VALK",
+  "description": "VALK — токен сети ValkNet: оплата ретрансляции рунически зашифрованных сообщений (луковая маршрутизация), стейкинг узлов и голосование. Фиксированная эмиссия 100 000 000 VALK, выпуск отключён.",
+  "image": "https://bitbucket.org/nikynik6/valknet/raw/main/token/valk-logo.png",
+  "external_url": "https://bitbucket.org/nikynik6/valknet",
+  "attributes": [
+    {
+      "trait_type": "supply",
+      "value": "100000000"
+    },
+    {
+      "trait_type": "mint_authority",
+      "value": "disabled"
+    },
+    {
+      "trait_type": "freeze_authority",
+      "value": "none"
+    }
+  ]
+}

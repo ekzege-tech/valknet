@@ -1,0 +1,9 @@
+data/
+data/*.key.json
+*.key.json
+*.keypair.json
+*-keypair.json
+node_modules/
+.secrets/
+*.log
+.DS_Store
