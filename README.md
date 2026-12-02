@@ -90,6 +90,9 @@ valknet stealth meta|create|seal|balance|fund|open|claim …   # стелс-пе
 
 ## Playground в браузере — `playground/index.html`
 
+**Открыть онлайн:** https://h64sk1hj25.brewpage.app/  
+(HTTPS, `Content-Type: text/html`, хостинг [BrewPage](https://brewpage.app/), бесплатно без регистрации. Ссылка действует до **2 января 2027, 04:59 Asia/Vladivostok**; исходник всегда в этом репозитории.)
+
 Один файл, ноль зависимостей, без сервера: открой в браузере (или выложи на любой статический хостинг).
 Создаёт `valk:…`-личность, шифрует текст в руны (`ᚹᚨᛚᚲ…᛫…`), делает ссылку `#valk=…` и расшифровывает ваш пакет.
 Протокол тот же, что в `src/crypto.js` (X25519 + HKDF-SHA256 + ChaCha20-Poly1305, padding 512 Б) — пакет из браузера
