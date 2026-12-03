@@ -7,7 +7,7 @@
 **Country:** Russia  
 **Email:** Ekzege@icloud.com  
 **Website / source:** https://bitbucket.org/nikynik6/valknet  
-**Live playground:** https://h64sk1hj25.brewpage.app/  
+**Live playground:** https://valknet-playground.valknet.workers.dev/  
 **VALK Token-2022 (Solana devnet):** `8LBPjSjXZ4MCRb8XsroUPsJV4r9BMcbwez9CU65ELgPq`  
 **Phantom / project wallet:** `Cb6Fj9CXnnLoXbkSwb35s7iweHM33n5KfXq1JxiD7dW8`
 
