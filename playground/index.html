@@ -153,11 +153,27 @@ button.pri:hover{box-shadow:0 0 18px rgba(240,201,110,.55);color:#000;filter:bri
 footer{border-top:1px solid var(--line2);margin-top:14px;padding-top:16px;line-height:1.7;background:linear-gradient(0deg,rgba(212,168,75,.05),transparent)}
 ::selection{background:rgba(212,168,75,.35)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ── Ecosystem roadmap ── */
+.roadmap{position:relative;z-index:1;max-width:1500px;margin:8px auto 0;padding:8px 26px 10px}
+.roadmap .rm-div{display:flex;justify-content:center;align-items:center;gap:14px;letter-spacing:6px;color:var(--gold);opacity:.75;font-size:14px;margin:4px 0 16px}
+.roadmap .rm-div i{font-style:normal;color:var(--ember);letter-spacing:0}
+.roadmap .rm-kicker{margin:0;font-family:var(--serif);font-size:11px;letter-spacing:4px;text-transform:uppercase;color:var(--gold2);text-align:center}
+.roadmap h2{margin:4px 0 6px;font-family:var(--serif);font-size:22px;letter-spacing:4px;color:var(--gold2);text-align:center;font-weight:600}
+.roadmap .rm-lead{margin:0 auto 16px;max-width:720px;text-align:center;color:var(--mut);font-size:13px;line-height:1.55}
+.rm-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+@media(max-width:1000px){.rm-grid{grid-template-columns:1fr}}
+.rm-card{display:flex;flex-direction:column;min-height:100%;padding:16px 16px 14px}
+.rm-card .rm-num{font-family:var(--serif);color:var(--gold2);letter-spacing:3px;font-size:12px;opacity:.85;margin-bottom:6px}
+.rm-card h3{margin:0 0 8px;font-family:var(--serif);font-size:16px;letter-spacing:.4px;color:var(--gold2);line-height:1.35;font-weight:600}
+.rm-card p{margin:0 0 14px;color:var(--txt);font-size:13px;line-height:1.55;flex:1}
+.rm-status{align-self:flex-start;font-size:10px;letter-spacing:1.6px;text-transform:uppercase;color:var(--gold);border:1px solid var(--line2);background:#160f08;padding:3px 9px;border-radius:2px;font-family:var(--serif)}
+.notranslate{unicode-bidi:isolate}
 </style>
 </head>
 <body>
 <header>
-  <svg class="valknut" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><defs><linearGradient id="vkg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f0c96e"/><stop offset="1" stop-color="#b8862c"/></linearGradient></defs><g fill="none" stroke-linejoin="round"><g id="vkt"><path d="M77.0 16.4 L50.0 63.2 L23.0 16.4 Z" stroke="#08070a" stroke-width="7"/><path d="M77.0 16.4 L50.0 63.2 L23.0 16.4 Z" stroke="url(#vkg)" stroke-width="3.4"/></g><use href="#vkt" transform="rotate(120 50 50)"/><use href="#vkt" transform="rotate(240 50 50)"/></g></svg>
+  <svg class="valknut" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><defs><linearGradient id="vkg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f0c96e"/><stop offset="1" stop-color="#b8862c"/></linearGradient></defs><path fill="url(#vkg)" fill-rule="evenodd" d="M7.0 89.744 L75.609 89.744 L64.535 70.752 L54.495 70.752 L60.043 80.843 L22.749 80.843 L28.141 70.752 L17.771 70.752 Z M7.019 69.551 L28.981 69.551 L33.992 60.724 L22.511 60.724 L41.217 28.345 L47.017 37.989 L52.219 29.017 L41.217 10.256 Z M24.511 59.549 L34.69 59.549 L41.217 48.486 L47.792 59.549 L57.932 59.549 L41.217 30.758 Z M24.806 79.68 L58.106 79.68 L53.112 70.752 L40.083 70.752 L46.421 59.549 L41.217 50.762 Z M42.091 69.551 L75.296 69.551 L58.665 40.512 L53.464 49.272 L59.867 60.724 L47.052 60.724 Z M47.75 39.382 L52.778 48.071 L58.665 38.239 L77.419 70.752 L66.107 70.752 L71.275 79.68 L93.0 79.68 L58.665 20.308 Z"/></svg>
   <div class="logo">ᚹᚨᛚᚲ</div>
   <div><h1>VALKNET</h1><small data-i="sub"></small><small class="proto" data-i="protoTag"></small></div>
   <span class="badge" data-i="badge"></span>
@@ -327,6 +343,34 @@ footer{border-top:1px solid var(--line2);margin-top:14px;padding-top:16px;line-h
     </div>
   </section>
 </main>
+
+<section class="roadmap" id="roadmap" aria-labelledby="rmTitle">
+  <div class="rm-div" aria-hidden="true"><span>ᚠ ᚢ ᚦ ᚨ ᚱ</span><i>·</i><span>ᛏ ᛒ ᛖ ᛗ ᛚ</span></div>
+  <p class="rm-kicker" data-i="rmKicker"></p>
+  <h2 id="rmTitle" data-i="rmTitle"></h2>
+  <p class="rm-lead" data-i="rmLead"></p>
+  <div class="rm-grid">
+    <article class="card rm-card">
+      <div class="rm-num">I · ᚹ</div>
+      <h3 data-ih="rmChatH"></h3>
+      <p data-ih="rmChatP"></p>
+      <span class="rm-status" data-i="rmChatSt"></span>
+    </article>
+    <article class="card rm-card">
+      <div class="rm-num">II · ᛋ</div>
+      <h3 data-ih="rmWalH"></h3>
+      <p data-ih="rmWalP"></p>
+      <span class="rm-status" data-i="rmWalSt"></span>
+    </article>
+    <article class="card rm-card">
+      <div class="rm-num">III · ᛟ</div>
+      <h3 data-ih="rmRelH"></h3>
+      <p data-ih="rmRelP"></p>
+      <span class="rm-status" data-i="rmRelSt"></span>
+    </article>
+  </div>
+</section>
+
 <footer>
   <span data-i="foot"></span> <a href="https://bitbucket.org/nikynik6/valknet" target="_blank" rel="noopener">bitbucket.org/nikynik6/valknet</a>
 </footer>
@@ -351,6 +395,17 @@ const T = {
     rSend:'отправитель', rRel:'ретранслятор', rRcv:'получатель', play:'▶ Отправить через 4 узла',
     onNote:'Визуальная симуляция: каждый хоп снимает один слой, а размер пакета на проводе всегда одинаковый (недостающее добивается случайными рунами). Ретрансляторы знают только соседей. Настоящая луковая маршрутизация — в CLI/ноде ValkNet.',
     gOdin:'Origin · Хранилище Всеотца', gHeim:'Bifrost Watch · Relay I', gLoki:'Trickster’s Veil · Relay II', gFrey:'Recipient · Фольквангр', protoTag:'Research Prototype · Solana devnet',
+    rmKicker:'Что дальше', rmTitle:'Дорожная карта экосистемы',
+    rmLead:'Что строится поверх этого исследовательского прототипа — ближайшие этапы, не действующие сервисы.',
+    rmChatH:'<span class="notranslate" translate="no">ValkNet</span> Private Messenger (чат-приложение)',
+    rmChatP:'Сквозной постквантовый шифрованный чат (<span class="notranslate" translate="no">X25519 + ML-KEM-768</span>), маршрутизируемый через 4-хоповую луковую сеть (<span class="notranslate" translate="no">Odin → Heimdall → Loki → Freya</span>): без утечки метаданных, рунические кадры на проводе и хранение ключей только у вас, в том числе офлайн.',
+    rmChatSt:'В разработке',
+    rmWalH:'<span class="notranslate" translate="no">ValkNet</span> Non-Custodial Wallet',
+    rmWalP:'Нативный кошелёк <span class="notranslate" translate="no">Solana</span> и <span class="notranslate" translate="no">VALK</span> (<span class="notranslate" translate="no">Token-2022</span>) с одноразовыми стелс-адресами в один тап, приватными руническими платёжными чеками прямо в чате и изоляцией ключей на устройстве или аппаратном кошельке.',
+    rmWalSt:'В проектировании',
+    rmRelH:'Relayer и готовность к mainnet',
+    rmRelP:'Независимые мотивированные узлы-ретрансляторы со стейкингом и слэшингом за подмену, внешний аудит безопасности и запуск в сети <span class="notranslate" translate="no">Solana</span> mainnet.',
+    rmRelSt:'В планах',
     foot:'ValkNet Research Prototype · криптография X25519 + ML-KEM-768 выполняется локально в браузере (JS-реализация до внешнего аудита, сеть Solana devnet). Для продакшн-ключей используйте CLI. Код и спецификация:',
     sees:'видит:', layers:'слоёв', same:'размер', onlyRunes:'только руны', nextHop:'знает следующий хоп', plainTxt:'открывает текст',
     sizeLbl:'байт на проводе', copied:'Скопировано', noKeyErr:'Нужен получатель (valk:…)', emptyMsg:'Сообщение пустое',
@@ -383,6 +438,17 @@ const T = {
     rSend:'sender', rRel:'relay', rRcv:'recipient', play:'▶ Send through 4 hops',
     onNote:'Visual simulation: each hop peels one layer while the on-wire size stays constant (the gap is refilled with random runes). Relays only know their neighbours. Real onion routing lives in the ValkNet CLI/node.',
     gOdin:'Origin · Allfather’s Vault', gHeim:'Bifrost Watch · Relay I', gLoki:'Trickster’s Veil · Relay II', gFrey:'Recipient · Folkvangr', protoTag:'Research Prototype · Solana devnet',
+    rmKicker:'What’s Next', rmTitle:'Ecosystem Roadmap',
+    rmLead:'What we are building on top of this research prototype — upcoming work, not live services.',
+    rmChatH:'<span class="notranslate" translate="no">ValkNet</span> Private Messenger (Chat App)',
+    rmChatP:'End-to-end post-quantum encrypted chat (<span class="notranslate" translate="no">X25519 + ML-KEM-768</span>) routed through the 4-hop Norse onion network (<span class="notranslate" translate="no">Odin → Heimdall → Loki → Freya</span>) with zero metadata leakage, runic wire frames, and offline-first key custody.',
+    rmChatSt:'In development',
+    rmWalH:'<span class="notranslate" translate="no">ValkNet</span> Non-Custodial Wallet',
+    rmWalP:'A native <span class="notranslate" translate="no">Solana</span> &amp; <span class="notranslate" translate="no">VALK</span> (<span class="notranslate" translate="no">Token-2022</span>) wallet with one-tap stealth addresses, private runic payment cheques sent directly inside chat, and hardware/local key isolation.',
+    rmWalSt:'In design',
+    rmRelH:'Relayer &amp; Mainnet Readiness',
+    rmRelP:'Independent incentivized relay nodes with staking and tamper slashing, an external security audit, and the <span class="notranslate" translate="no">Solana</span> mainnet launch.',
+    rmRelSt:'Planned',
     foot:'ValkNet Research Prototype · X25519 + ML-KEM-768 runs locally in your browser (pre-audit JS implementation, Solana devnet). Use the CLI for production keys. Code & spec:',
     sees:'sees:', layers:'layers', same:'size', onlyRunes:'runes only', nextHop:'knows next hop only', plainTxt:'opens the text',
     sizeLbl:'bytes on wire', copied:'Copied', noKeyErr:'Recipient required (valk:…)', emptyMsg:'Message is empty',
@@ -407,6 +473,7 @@ function applyLang() {
   document.documentElement.lang = lang;
   document.querySelectorAll('[data-i]').forEach(e => e.textContent = t(e.dataset.i));
   document.querySelectorAll('[data-ip]').forEach(e => e.placeholder = t(e.dataset.ip));
+  document.querySelectorAll('[data-ih]').forEach(e => { e.innerHTML = t(e.dataset.ih); });
   document.getElementById('lru').classList.toggle('on', lang === 'ru');
   document.getElementById('len').classList.toggle('on', lang === 'en');
   updatePad(); renderHops(-1); stRefresh();
