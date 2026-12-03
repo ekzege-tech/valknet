@@ -16,7 +16,7 @@ const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disa
   '--user-data-dir=/tmp/vk-pg-chrome', `--remote-debugging-port=${port}`, `--window-size=${W},${H}`, 'about:blank'], { stdio: 'ignore' });
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 try {
-  let targets; for (let i = 0; i < 50; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); break; } catch { await sleep(200); } }
+  let targets; for (let i = 0; i < 50; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); if (targets.some((t) => t.type === 'page')) break; } catch { await sleep(200); } }
   const ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r));
   let id = 0; const pending = new Map(); const errors = [];
   ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id) pending.get(d.id)?.(d);
@@ -119,13 +119,12 @@ try {
   await click('stMake'); await click('stOpen'); await click('stBal'); await sleep(3000);
   const shotSt = await cmd('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
   fs.writeFileSync(outSt, Buffer.from(shotSt.result.data, 'base64')); console.log('скриншот stealth:', outSt);
-  await click('len'); ok((await $v('stMake')).includes('Create'), 'EN: вкладка Stealth переводится'); await click('lru');
+  ok((await $v('stMake')).includes('Create'), 'EN: вкладка Stealth на английском');
   await click('tabEnc');
   ok((await ev("document.getElementById('mainEnc').hidden")) === false, 'возврат на вкладку шифратора');
-  // EN toggle + демо маршрута
-  await ev("document.getElementById('len').click()");
-  ok((await ev("document.getElementById('doEnc').textContent")).includes('Encrypt'), 'переключатель EN работает');
-  await ev("document.getElementById('lru').click()");
+  // база — английский + демо маршрута
+  ok((await ev("document.getElementById('doEnc').textContent")).includes('Encrypt'), 'базовый UI английский');
+  ok((await ev("document.documentElement.lang")) === 'en' && (await ev("!document.getElementById('lru') && !document.getElementById('len')")), 'нет RU/EN-переключателя, lang=en');
   await ev("document.getElementById('play').click()"); await sleep(2800);
   // ── v2-PQ: X25519 + ML-KEM-768 (FIPS 203) прямо в браузере ⇄ Node (OpenSSL) ──
   console.log('— v2-PQ (ML-KEM-768 в Node: ' + getMlkemBackend() + ') —');
@@ -179,7 +178,7 @@ try {
   await click('stMake'); await click('stOpen'); await sleep(300);
   const shotPq = await cmd('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
   fs.writeFileSync(outSt, Buffer.from(shotPq.result.data, 'base64')); console.log('скриншот stealth (PQ):', outSt);
-  await click('len'); ok((await $v('pqBadge')).includes('Post-Quantum'), 'EN: PQ-бейдж'); await click('lru');
+  ok((await $v('pqBadge')).includes('Post-Quantum'), 'EN: PQ-бейдж');
   await click('tabEnc');
 
   // красивое состояние для скриншота
