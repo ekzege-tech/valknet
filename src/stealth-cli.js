@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { parseArgs } from 'node:util';
 import { loadIdentity } from './keys.js';
 import {
-  stealthMetaAddress, createStealthPayment, packNote, parseNote, openStealthPayment, toBaseUnits, fromBaseUnits,
+  stealthMetaAddress, stealthMetaAddressPQ, createStealthPayment, packNote, parseNote, openStealthPayment, toBaseUnits, fromBaseUnits,
   NATIVE, VALK_MINT_DEVNET, VALK_DECIMALS, isSolanaAddress, MEMO_MAX,
 } from './stealth.js';
 import {
@@ -12,8 +12,10 @@ import {
 
 export const STEALTH_HELP = `ValkNet Stealth VALK — анонимные одноразовые адреса Solana (devnet)
 
-  valknet stealth meta --key мой.json                       мета-адрес valk-stealth:… (его публикуют)
-  valknet stealth create --to valk-stealth:… --amount 5 [--mint SOL|<mint>] [--memo "…"] [--via valk:…,valk:…]
+  valknet stealth meta --key мой.json [--pq]                мета-адрес valk-stealth:… (его публикуют); --pq → valk-stealth-pq:…
+                                                            (постквантовый: X25519 + ML-KEM-768, FIPS 203)
+  valknet stealth create --to valk-stealth[-pq]:… --amount 5 [--mint SOL|<mint>] [--memo "…"] [--via valk:…,valk:…]
+                         (для PQ мета-адреса ретрансляторы --via задаются PQ-адресами valk-pq:…)
                          [--sig <tx>] [--out чек.json]       одноразовый адрес + рунический луковый чек + команды перевода
   valknet stealth seal --note чек.json --to valk-stealth:… --sig <tx> [--via …]   переупаковать чек с подписью транзакции
   valknet stealth balance <адрес> [--mint <mint>]            живой баланс SOL и VALK в devnet
@@ -35,7 +37,7 @@ export async function stealthMain(argv) {
     args: rest, allowPositionals: true,
     options: { key: { type: 'string' }, to: { type: 'string' }, amount: { type: 'string' }, mint: { type: 'string' }, memo: { type: 'string' },
       via: { type: 'string' }, sig: { type: 'string' }, out: { type: 'string' }, note: { type: 'string' }, payer: { type: 'string' },
-      'keypair-out': { type: 'string' }, 'fee-payer': { type: 'string' }, execute: { type: 'boolean' }, network: { type: 'string' } },
+      'keypair-out': { type: 'string' }, 'fee-payer': { type: 'string' }, execute: { type: 'boolean' }, network: { type: 'string' }, pq: { type: 'boolean' } },
   });
   const network = v.network || 'devnet';
   const mint = v.mint ?? VALK_MINT_DEVNET;
@@ -43,7 +45,8 @@ export async function stealthMain(argv) {
   switch (cmd) {
     case 'meta': {
       if (!v.key) throw new Error('нужен --key');
-      console.log(stealthMetaAddress(loadIdentity(v.key).secret)); return;
+      const sk = loadIdentity(v.key).secret;
+      console.log(v.pq ? stealthMetaAddressPQ(sk) : stealthMetaAddress(sk)); return;
     }
     case 'create': {
       if (!v.to || !v.amount) throw new Error('нужны --to (valk-stealth:…) и --amount');
@@ -79,7 +82,7 @@ export async function stealthMain(argv) {
       if (!v.key) throw new Error('нужен --key');
       const r = openStealthPayment(await packetArg(pos), loadIdentity(v.key).secret);
       const { note, keypair } = r;
-      console.log(`чек получен. отправитель: ${r.sender.slice(0, 22)}…\n  адрес: ${note.address}\n  сумма: ${fromBaseUnits(note.amount, note.decimals)} ${note.mint === NATIVE ? 'SOL' : `токена ${note.mint}`}\n  сеть:  ${note.network}\n  мемо:  ${note.memo || '—'}\n  tx:    ${note.sig ? explorerTx(note.sig, note.network) : '—'}\n✔ выведенный адрес совпал с чеком`);
+      console.log(`чек получен${r.pq ? ' (постквантовый: X25519 + ML-KEM-768)' : ''}. отправитель: ${r.sender.slice(0, 22)}…\n  адрес: ${note.address}\n  сумма: ${fromBaseUnits(note.amount, note.decimals)} ${note.mint === NATIVE ? 'SOL' : `токена ${note.mint}`}\n  сеть:  ${note.network}\n  мемо:  ${note.memo || '—'}\n  tx:    ${note.sig ? explorerTx(note.sig, note.network) : '—'}\n✔ выведенный адрес совпал с чеком`);
       const kpFile = v['keypair-out'];
       if (kpFile) { saveSolanaKeypair(kpFile, keypair); console.log(`одноразовый ключ записан: ${kpFile} (chmod 600; не публикуйте)`); }
       if (cmd === 'open') {

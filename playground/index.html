@@ -78,6 +78,9 @@ select{font:inherit;color:var(--txt);background:#08101b;border:1px solid var(--l
 @media(max-width:1000px){.grid2,.secgrid,.row2{grid-template-columns:1fr}}
 .chk{display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-size:12px;margin-top:10px}
 .chk input{width:auto}
+.badge.pq{color:#c9a8ff;border-color:#5b3d8f;background:#140d24}
+.pqchk{background:#140d24;border:1px solid #5b3d8f;border-radius:10px;padding:8px 10px;color:#d9c6ff}
+.pqtag{display:inline-block;font-size:11px;color:#c9a8ff;border:1px solid #5b3d8f;border-radius:99px;padding:1px 8px;margin-left:4px}
 .lnk{color:var(--ice);font-size:12px;align-self:center;text-decoration:none}
 .secgrid ul{margin:6px 0 0;padding-left:18px;color:var(--txt);font-size:13px}
 .secgrid li{margin-bottom:5px}
@@ -89,6 +92,7 @@ select{font:inherit;color:var(--txt);background:#08101b;border:1px solid var(--l
   <div class="logo">ᚹᚨᛚᚲ</div>
   <div><h1>VALKNET</h1><small data-i="sub"></small></div>
   <span class="badge" data-i="badge"></span>
+  <span class="badge pq" id="pqBadge" data-i="pqBadge"></span>
   <div class="seg"><button id="lru" class="on">RU</button><button id="len">EN</button></div>
 </header>
 
@@ -99,10 +103,13 @@ select{font:inherit;color:var(--txt);background:#08101b;border:1px solid var(--l
     <label data-i="addrL"></label>
     <div class="out" id="addr"></div>
     <div class="kv"><span data-i="fpL"></span> <b id="fp" class="rn"></b></div>
+    <label data-i="pqAddrL"></label>
+    <div class="out" id="pqAddr" style="max-height:72px;font-size:11px;color:#c9a8ff"></div>
     <label data-i="skL"></label>
     <div class="out" id="sk" style="filter:blur(5px);cursor:pointer" title="click"></div>
     <div class="btns">
       <button class="sm" id="cAddr" data-i="cAddr"></button>
+      <button class="sm" id="cPqAddr" data-i="cPqAddr"></button>
       <button class="sm" id="cSk" data-i="cSk"></button>
       <button class="sm" id="newId" data-i="newId"></button>
     </div>
@@ -111,6 +118,7 @@ select{font:inherit;color:var(--txt);background:#08101b;border:1px solid var(--l
 
   <section class="card">
     <h2 data-i="encH"></h2>
+    <label class="chk pqchk"><input type="checkbox" id="pqOn" checked> <span data-i="pqOnL"></span></label>
     <label data-i="toL"></label>
     <input id="to" class="rn" spellcheck="false">
     <label data-i="msgL"></label>
@@ -141,6 +149,7 @@ select{font:inherit;color:var(--txt);background:#08101b;border:1px solid var(--l
     <div class="pad" id="padBar"><i class="m" style="width:10%"></i><i class="z" style="width:90%"></i></div>
     <div class="kv" id="padInfo"></div>
     <div class="note" data-i="padT2"></div>
+    <div class="note" style="color:#c9a8ff" data-i="padT3"></div>
   </section>
 
   <section class="card full">
@@ -166,6 +175,7 @@ select{font:inherit;color:var(--txt);background:#08101b;border:1px solid var(--l
 
   <section class="card">
     <h2 data-i="st1H"></h2>
+    <label class="chk pqchk"><input type="checkbox" id="stPq" checked> <span data-i="stPqL"></span></label>
     <label data-i="stMetaL"></label>
     <div class="out rn" id="stMeta"></div>
     <div class="btns"><button class="sm" id="stCopyMeta" data-i="stCopyMeta"></button></div>
@@ -254,7 +264,7 @@ const T = {
     idH:'1 · Твоя рунная личность', addrL:'Публичный адрес (его можно отдавать)', fpL:'Отпечаток:',
     skL:'Секретный ключ (никому! клик — показать)', cAddr:'Копировать адрес', cSk:'Копировать секрет', newId:'Новая личность',
     idNote:'Ключи создаются в твоём браузере и хранятся в localStorage этого устройства. Они никуда не отправляются.',
-    encH:'2 · Зашифровать в руны', toL:'Получатель (адрес valk:…) — по умолчанию ты сам', msgL:'Секретное сообщение', msgP:'Напиши что-нибудь тайное…',
+    encH:'2 · Зашифровать в руны', toL:'Получатель (valk-pq:… для PQ или valk:…) — по умолчанию ты сам', msgL:'Секретное сообщение', msgP:'Напиши что-нибудь тайное…',
     doEnc:'ᚹ Зашифровать', packL:'Рунический пакет', cPack:'Копировать руны', cLink:'Копировать ссылку #valk=',
     decH:'3 · Расшифровать', packIn:'Вставь руны (ᚹᚨᛚᚲ…) или открой ссылку #valk=…', packP:'ᚹᚨᛚᚲ…', doDec:'ᛟ Расшифровать моим ключом',
     tamper:'Подменить 1 руну (тест)', resL:'Результат',
@@ -272,13 +282,20 @@ const T = {
     padInfo:(m,p,t,r)=>`текст ${m} Б → внутри ${p} Б (кратно 512) → пакет ${t} Б ≈ ${r} рун`,
     padEmpty:'введи сообщение, чтобы увидеть padding',
     autoOpened:'Ссылка #valk= загружена в поле расшифровки',
+    pqBadge:'⚛ Постквантовый гибрид · X25519 + ML-KEM-768 · FIPS 203',
+    pqAddrL:'Постквантовый адрес valk-pq:… (X25519 + ML-KEM-768, 1962 руны)', cPqAddr:'Копировать PQ-адрес',
+    pqOnL:'⚛ Post-Quantum Hybrid (X25519 + ML-KEM-768 · FIPS 203) — защита от «запиши сейчас, расшифруй потом». ML-KEM-768 работает прямо в браузере.',
+    needPQ:'Для постквантового режима нужен адрес valk-pq:… (или выключи PQ)',
+    suitePQ:'⚛ X25519 + ML-KEM-768 (постквантовый)', suiteClassic:'X25519 (классический, не PQ)',
+    pqInfo:(ms)=>`ML-KEM-768 в браузере: ek 1184 Б · шифртекст 1088 Б · секрет 32 Б · ${ms} мс`,
+    padT3:'PQ-пакет (версия 3, ᛩᚹᚨᛚᚲ…): версия(1) ‖ эфемерный X25519(32) ‖ шифртекст ML-KEM-768(1088) ‖ AEAD[…]. Ключ = HKDF-SHA256(X25519 ‖ ML-KEM-768, …) — чтобы прочитать, нужно сломать ОБА. Подписи Solana (Ed25519) остаются классическими — это уровень L1 Solana.',
   },
   en: {
     sub:'runic onion P2P · in-browser encryption', badge:'serverless · fully local',
     idH:'1 · Your runic identity', addrL:'Public address (safe to share)', fpL:'Fingerprint:',
     skL:'Secret key (keep private! click to reveal)', cAddr:'Copy address', cSk:'Copy secret', newId:'New identity',
     idNote:'Keys are generated in your browser and kept in this device’s localStorage. They are never sent anywhere.',
-    encH:'2 · Encrypt into runes', toL:'Recipient (valk:… address) — defaults to yourself', msgL:'Secret message', msgP:'Write something secret…',
+    encH:'2 · Encrypt into runes', toL:'Recipient (valk-pq:… for PQ, or valk:…) — defaults to yourself', msgL:'Secret message', msgP:'Write something secret…',
     doEnc:'ᚹ Encrypt', packL:'Runic packet', cPack:'Copy runes', cLink:'Copy #valk= link',
     decH:'3 · Decrypt', packIn:'Paste runes (ᚹᚨᛚᚲ…) or open a #valk=… link', packP:'ᚹᚨᛚᚲ…', doDec:'ᛟ Decrypt with my key',
     tamper:'Tamper 1 rune (test)', resL:'Result',
@@ -296,6 +313,13 @@ const T = {
     padInfo:(m,p,t,r)=>`text ${m} B → inside ${p} B (multiple of 512) → packet ${t} B ≈ ${r} runes`,
     padEmpty:'type a message to see the padding',
     autoOpened:'#valk= link loaded into the decrypt box',
+    pqBadge:'⚛ Post-Quantum Hybrid · X25519 + ML-KEM-768 · FIPS 203',
+    pqAddrL:'Post-quantum address valk-pq:… (X25519 + ML-KEM-768, 1962 runes)', cPqAddr:'Copy PQ address',
+    pqOnL:'⚛ Post-Quantum Hybrid (X25519 + ML-KEM-768 · FIPS 203) — protects against “harvest now, decrypt later”. ML-KEM-768 runs right in your browser.',
+    needPQ:'Post-quantum mode needs a valk-pq:… address (or switch PQ off)',
+    suitePQ:'⚛ X25519 + ML-KEM-768 (post-quantum)', suiteClassic:'X25519 (classic, not PQ)',
+    pqInfo:(ms)=>`ML-KEM-768 in-browser: ek 1184 B · ciphertext 1088 B · secret 32 B · ${ms} ms`,
+    padT3:'PQ packet (version 3, ᛩᚹᚨᛚᚲ…): version(1) ‖ ephemeral X25519(32) ‖ ML-KEM-768 ciphertext(1088) ‖ AEAD[…]. Key = HKDF-SHA256(X25519 ‖ ML-KEM-768, …) — an attacker must break BOTH. Solana signatures (Ed25519) stay classical — that is Solana L1’s own scheme.',
   }
 };
 let lang = localStorage.getItem('valk.lang') || ((navigator.language||'').startsWith('ru') ? 'ru' : 'en');
@@ -448,8 +472,8 @@ function pubFromAddr(a) {
   const b = decodeWithChecksum(a.slice(ADDR.length), 2); if (b.length !== 32) throw new Error('addr'); return b;
 }
 function secretFrom(s) { const b = decodeWithChecksum(s.slice(SKP.length), 2); if (b.length !== 32) throw new Error('sk'); return b; }
-function pad(text, receipt) {
-  const msg = enc8.encode(text), out = new Uint8Array(Math.max(1, Math.ceil((20 + msg.length) / BUCKET)) * BUCKET);
+function pad(text, receipt, minB = 1) {
+  const msg = enc8.encode(text), out = new Uint8Array(Math.max(minB, Math.ceil((20 + msg.length) / BUCKET)) * BUCKET);
   out.set(receipt, 0); new DataView(out.buffer).setUint32(16, msg.length); out.set(msg, 20); return out;
 }
 function unpad(buf) {
@@ -477,9 +501,352 @@ function openPacket(packet, skR) {
   return { sender: addrOf(S), senderPub: S, text: unpad(plain) };
 }
 function tamperPacket(packet, idx = 40) {
-  const frame = decodeWithChecksum(packet.replace(/\s+/g, '').slice(MAGIC.length)); const f = Uint8Array.from(frame);
-  f[Math.min(idx, f.length - 1)] ^= 1; return MAGIC + encodeWithChecksum(f);
+  const p = packet.replace(/\s+/g, ''), mg = p.startsWith(PQ_MAGIC) ? PQ_MAGIC : MAGIC;
+  const f = Uint8Array.from(decodeWithChecksum(p.slice(mg.length)));
+  f[Math.min(mg === PQ_MAGIC ? 600 : idx, f.length - 1)] ^= 1; return mg + encodeWithChecksum(f); // PQ: портим байт внутри шифртекста ML-KEM
 }
+
+// ───────────────────────── ML-KEM-768 (NIST FIPS 203) — тот же код, что src/mlkem768.js ─────────────────────────
+// ═══ BEGIN src/mlkem768.js (вставлено tools/build-playground.mjs — не редактировать вручную) ═══
+const MLKEM = (() => {
+// ML-KEM-768 (NIST FIPS 203, август 2024) — чистый JavaScript, без зависимостей.
+//
+// Один и тот же файл работает в Node.js и в браузере (только Uint8Array + crypto.getRandomValues):
+// playground вставляет его как есть (см. tools/build-playground.mjs), а тесты Node сверяют его
+// байт-в-байт с нативным `ml-kem-768` из OpenSSL 3.5 (node:crypto).
+//
+// Содержимое:
+//   Keccak-f[1600] → SHA3-256, SHA3-512, SHAKE128, SHAKE256 (FIPS 202)
+//   K-PKE (алг. 13–15) и ML-KEM (алг. 16–21): KeyGen / Encaps / Decaps с неявным отказом (implicit rejection)
+// Параметры ML-KEM-768: k = 3, η1 = η2 = 2, du = 10, dv = 4  →  ek 1184 Б, dk 2400 Б, ct 1088 Б, ss 32 Б.
+//
+// Честно: это эталонная (reference) реализация для прозрачности и работы в браузере. Она не гарантирует
+// постоянное время исполнения (JS-движки этого не дают). В Node ValkNet по умолчанию использует нативный
+// OpenSSL ML-KEM-768, а эта реализация служит браузеру и для перекрёстной проверки.
+
+// ───────────────────────── Keccak-f[1600] (64-битные «полосы» как пары uint32 lo/hi) ─────────────────────────
+const KECCAK_RC = (() => {
+  const rc = new Uint32Array(48); let R = 1;
+  for (let round = 0; round < 24; round++) {
+    let lo = 0, hi = 0;
+    for (let j = 0; j < 7; j++) {
+      R = ((R << 1) ^ ((R >> 7) * 0x71)) & 0xff;
+      if (R & 2) { const pos = (1 << j) - 1; if (pos < 32) lo ^= 1 << pos; else hi ^= 1 << (pos - 32); }
+    }
+    rc[2 * round] = lo >>> 0; rc[2 * round + 1] = hi >>> 0;
+  }
+  return rc;
+})();
+// ρ и π: обход (x, y) → (y, 2x + 3y) — как в компактной эталонной реализации Keccak
+const KECCAK_PI = new Uint8Array(24), KECCAK_ROT = new Uint8Array(24);
+(() => { let x = 1, y = 0; for (let t = 0; t < 24; t++) { [x, y] = [y, (2 * x + 3 * y) % 5]; KECCAK_PI[t] = x + 5 * y; KECCAK_ROT[t] = ((t + 1) * (t + 2) / 2) % 64; } })();
+
+function keccakF1600(s) { // s: Uint32Array(50), полоса i = (s[2i] lo, s[2i+1] hi)
+  const C = new Uint32Array(10);
+  for (let round = 0; round < 24; round++) {
+    // θ
+    for (let x = 0; x < 5; x++) {
+      C[2 * x] = s[2 * x] ^ s[2 * x + 10] ^ s[2 * x + 20] ^ s[2 * x + 30] ^ s[2 * x + 40];
+      C[2 * x + 1] = s[2 * x + 1] ^ s[2 * x + 11] ^ s[2 * x + 21] ^ s[2 * x + 31] ^ s[2 * x + 41];
+    }
+    for (let x = 0; x < 5; x++) {
+      const x1 = (x + 1) % 5, x4 = (x + 4) % 5;
+      const dLo = C[2 * x4] ^ ((C[2 * x1] << 1) | (C[2 * x1 + 1] >>> 31));
+      const dHi = C[2 * x4 + 1] ^ ((C[2 * x1 + 1] << 1) | (C[2 * x1] >>> 31));
+      for (let y = 0; y < 25; y += 5) { s[2 * (x + y)] ^= dLo; s[2 * (x + y) + 1] ^= dHi; }
+    }
+    // ρ + π
+    let curLo = s[2], curHi = s[3];
+    for (let t = 0; t < 24; t++) {
+      const j = KECCAK_PI[t], n = KECCAK_ROT[t];
+      const tLo = s[2 * j], tHi = s[2 * j + 1];
+      let rLo, rHi;
+      if (n === 0) { rLo = curLo; rHi = curHi; }
+      else if (n < 32) { rLo = (curLo << n) | (curHi >>> (32 - n)); rHi = (curHi << n) | (curLo >>> (32 - n)); }
+      else if (n === 32) { rLo = curHi; rHi = curLo; }
+      else { const m = n - 32; rLo = (curHi << m) | (curLo >>> (32 - m)); rHi = (curLo << m) | (curHi >>> (32 - m)); }
+      s[2 * j] = rLo; s[2 * j + 1] = rHi; curLo = tLo; curHi = tHi;
+    }
+    // χ
+    for (let y = 0; y < 25; y += 5) {
+      for (let h = 0; h < 2; h++) {
+        const a0 = s[2 * y + h], a1 = s[2 * (y + 1) + h], a2 = s[2 * (y + 2) + h], a3 = s[2 * (y + 3) + h], a4 = s[2 * (y + 4) + h];
+        s[2 * y + h] = a0 ^ (~a1 & a2); s[2 * (y + 1) + h] = a1 ^ (~a2 & a3); s[2 * (y + 2) + h] = a2 ^ (~a3 & a4);
+        s[2 * (y + 3) + h] = a3 ^ (~a4 & a0); s[2 * (y + 4) + h] = a4 ^ (~a0 & a1);
+      }
+    }
+    // ι
+    s[0] ^= KECCAK_RC[2 * round]; s[1] ^= KECCAK_RC[2 * round + 1];
+  }
+}
+
+/** Губка Keccak: absorb(input) с доменным суффиксом, затем squeeze(n) сколько угодно раз (для XOF). */
+function keccakSponge(rate, suffix, input) {
+  const s = new Uint32Array(50), st = new Uint8Array(s.buffer);
+  const le = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+  // на big-endian платформах байтовый вид Uint32Array другой — переводим вручную
+  const xorByte = le ? (i, b) => { st[i] ^= b; } : (i, b) => { s[i >> 2] ^= b << (8 * (i & 3)); };
+  const getByte = le ? (i) => st[i] : (i) => (s[i >> 2] >>> (8 * (i & 3))) & 0xff;
+  let off = 0;
+  for (let i = 0; i < input.length; i++) { xorByte(off++, input[i]); if (off === rate) { keccakF1600(s); off = 0; } }
+  xorByte(off, suffix); xorByte(rate - 1, 0x80); keccakF1600(s);
+  let pos = 0;
+  return {
+    squeeze(n) {
+      const out = new Uint8Array(n);
+      for (let i = 0; i < n; i++) { if (pos === rate) { keccakF1600(s); pos = 0; } out[i] = getByte(pos++); }
+      return out;
+    },
+  };
+}
+const sha3_256 = (m) => keccakSponge(136, 0x06, m).squeeze(32);
+const sha3_512 = (m) => keccakSponge(72, 0x06, m).squeeze(64);
+const shake128 = (m, n) => keccakSponge(168, 0x1f, m).squeeze(n);
+const shake256 = (m, n) => keccakSponge(136, 0x1f, m).squeeze(n);
+
+// ───────────────────────── параметры ML-KEM-768 ─────────────────────────
+const N = 256, Q = 3329, K = 3, ETA1 = 2, ETA2 = 2, DU = 10, DV = 4;
+const EK_BYTES = 384 * K + 32;                 // 1184
+const DK_BYTES = 768 * K + 96;                 // 2400
+const CT_BYTES = 32 * (DU * K + DV);           // 1088
+const SS_BYTES = 32;
+const SEED_BYTES = 64;                         // d ‖ z (формат «seed» FIPS 203 / OpenSSL)
+
+const cat = (...a) => { const o = new Uint8Array(a.reduce((n, x) => n + x.length, 0)); let p = 0; for (const x of a) { o.set(x, p); p += x.length; } return o; };
+const randomBytes = (n) => globalThis.crypto.getRandomValues(new Uint8Array(n));
+const bitRev7 = (i) => { let r = 0; for (let b = 0; b < 7; b++) r |= ((i >> b) & 1) << (6 - b); return r; };
+const powQ = (b, e) => { let r = 1; for (let i = 0; i < e; i++) r = (r * b) % Q; return r; };
+const ZETAS = Uint16Array.from({ length: 128 }, (_, i) => powQ(17, bitRev7(i)));
+const GAMMAS = Uint16Array.from({ length: 128 }, (_, i) => powQ(17, 2 * bitRev7(i) + 1));
+const modQ = (a) => { const r = a % Q; return r < 0 ? r + Q : r; };
+
+// ───────────────────────── NTT (алг. 9–12) ─────────────────────────
+function ntt(f) {
+  const a = Uint16Array.from(f); let i = 1;
+  for (let len = 128; len >= 2; len >>= 1) {
+    for (let start = 0; start < N; start += 2 * len) {
+      const z = ZETAS[i++];
+      for (let j = start; j < start + len; j++) { const t = (z * a[j + len]) % Q; a[j + len] = modQ(a[j] - t); a[j] = (a[j] + t) % Q; }
+    }
+  }
+  return a;
+}
+function nttInv(f) {
+  const a = Uint16Array.from(f); let i = 127;
+  for (let len = 2; len <= 128; len <<= 1) {
+    for (let start = 0; start < N; start += 2 * len) {
+      const z = ZETAS[i--];
+      for (let j = start; j < start + len; j++) { const t = a[j]; a[j] = (t + a[j + len]) % Q; a[j + len] = (z * modQ(a[j + len] - t)) % Q; }
+    }
+  }
+  for (let j = 0; j < N; j++) a[j] = (a[j] * 3303) % Q; // 3303 = 128⁻¹ mod q
+  return a;
+}
+function multiplyNTTs(f, g) {
+  const h = new Uint16Array(N);
+  for (let i = 0; i < 128; i++) {
+    const a0 = f[2 * i], a1 = f[2 * i + 1], b0 = g[2 * i], b1 = g[2 * i + 1];
+    h[2 * i] = (a0 * b0 + ((a1 * b1) % Q) * GAMMAS[i]) % Q;
+    h[2 * i + 1] = (a0 * b1 + a1 * b0) % Q;
+  }
+  return h;
+}
+const polyAdd = (a, b) => Uint16Array.from(a, (x, i) => (x + b[i]) % Q);
+const polySub = (a, b) => Uint16Array.from(a, (x, i) => modQ(x - b[i]));
+
+// ───────────────────────── кодирование (алг. 3–6), сжатие (§4.2.1) ─────────────────────────
+function byteEncode(F, d) {
+  const out = new Uint8Array(32 * d); let acc = 0, bits = 0, p = 0;
+  for (let i = 0; i < N; i++) {
+    acc |= F[i] << bits; bits += d;
+    while (bits >= 8) { out[p++] = acc & 0xff; acc >>>= 8; bits -= 8; }
+  }
+  return out;
+}
+function byteDecode(B, d) {
+  const F = new Uint16Array(N), mask = (1 << d) - 1; let acc = 0, bits = 0, p = 0;
+  for (let i = 0; i < N; i++) {
+    while (bits < d) { acc |= B[p++] << bits; bits += 8; }
+    F[i] = acc & mask; acc >>>= d; bits -= d;
+  }
+  if (d === 12) for (let i = 0; i < N; i++) F[i] %= Q; // m = q при d = 12
+  return F;
+}
+const compress = (F, d) => Uint16Array.from(F, (x) => Math.floor((x * (1 << (d + 1)) + Q) / (2 * Q)) & ((1 << d) - 1));
+const decompress = (F, d) => Uint16Array.from(F, (y) => Math.floor((Q * y * 2 + (1 << d)) / (1 << (d + 1))));
+
+// ───────────────────────── выборка (алг. 7–8) ─────────────────────────
+function sampleNTT(rho, j, i) {
+  const xof = keccakSponge(168, 0x1f, cat(rho, Uint8Array.of(j, i)));
+  const a = new Uint16Array(N); let n = 0;
+  while (n < N) {
+    const C = xof.squeeze(168);
+    for (let p = 0; p + 3 <= C.length && n < N; p += 3) {
+      const d1 = C[p] + 256 * (C[p + 1] & 15), d2 = (C[p + 1] >> 4) + 16 * C[p + 2];
+      if (d1 < Q) a[n++] = d1;
+      if (d2 < Q && n < N) a[n++] = d2;
+    }
+  }
+  return a;
+}
+function samplePolyCBD(B, eta) {
+  const f = new Uint16Array(N), bit = (k) => (B[k >> 3] >> (k & 7)) & 1;
+  for (let i = 0; i < N; i++) {
+    let x = 0, y = 0;
+    for (let j = 0; j < eta; j++) { x += bit(2 * i * eta + j); y += bit(2 * i * eta + eta + j); }
+    f[i] = modQ(x - y);
+  }
+  return f;
+}
+const PRF = (eta, s, b) => shake256(cat(s, Uint8Array.of(b)), 64 * eta);
+const G = (c) => { const h = sha3_512(c); return [h.subarray(0, 32), h.subarray(32, 64)]; };
+const H = sha3_256;
+const J = (s) => shake256(s, 32);
+
+// ───────────────────────── K-PKE (алг. 13–15) ─────────────────────────
+function kpkeKeyGen(d) {
+  const [rho, sigma] = G(cat(d, Uint8Array.of(K)));
+  let nonce = 0;
+  const A = Array.from({ length: K }, (_, i) => Array.from({ length: K }, (_, j) => sampleNTT(rho, j, i)));
+  const s = Array.from({ length: K }, () => ntt(samplePolyCBD(PRF(ETA1, sigma, nonce++), ETA1)));
+  const e = Array.from({ length: K }, () => ntt(samplePolyCBD(PRF(ETA1, sigma, nonce++), ETA1)));
+  const t = Array.from({ length: K }, (_, i) => {
+    let acc = e[i]; for (let j = 0; j < K; j++) acc = polyAdd(acc, multiplyNTTs(A[i][j], s[j])); return acc;
+  });
+  return { ekPKE: cat(...t.map((p) => byteEncode(p, 12)), rho), dkPKE: cat(...s.map((p) => byteEncode(p, 12))) };
+}
+function kpkeEncrypt(ek, m, r) {
+  const tHat = Array.from({ length: K }, (_, i) => byteDecode(ek.subarray(384 * i, 384 * (i + 1)), 12));
+  const rho = ek.subarray(384 * K, 384 * K + 32);
+  const A = Array.from({ length: K }, (_, i) => Array.from({ length: K }, (_, j) => sampleNTT(rho, j, i)));
+  let nonce = 0;
+  const y = Array.from({ length: K }, () => ntt(samplePolyCBD(PRF(ETA1, r, nonce++), ETA1)));
+  const e1 = Array.from({ length: K }, () => samplePolyCBD(PRF(ETA2, r, nonce++), ETA2));
+  const e2 = samplePolyCBD(PRF(ETA2, r, nonce), ETA2);
+  const u = Array.from({ length: K }, (_, i) => {
+    let acc = new Uint16Array(N); for (let j = 0; j < K; j++) acc = polyAdd(acc, multiplyNTTs(A[j][i], y[j])); // Âᵀ
+    return polyAdd(nttInv(acc), e1[i]);
+  });
+  const mu = decompress(byteDecode(m, 1), 1);
+  let tv = new Uint16Array(N); for (let i = 0; i < K; i++) tv = polyAdd(tv, multiplyNTTs(tHat[i], y[i]));
+  const v = polyAdd(polyAdd(nttInv(tv), e2), mu);
+  return cat(...u.map((p) => byteEncode(compress(p, DU), DU)), byteEncode(compress(v, DV), DV));
+}
+function kpkeDecrypt(dkPKE, c) {
+  const u = Array.from({ length: K }, (_, i) => decompress(byteDecode(c.subarray(32 * DU * i, 32 * DU * (i + 1)), DU), DU));
+  const v = decompress(byteDecode(c.subarray(32 * DU * K, 32 * (DU * K + DV)), DV), DV);
+  const sHat = Array.from({ length: K }, (_, i) => byteDecode(dkPKE.subarray(384 * i, 384 * (i + 1)), 12));
+  let acc = new Uint16Array(N); for (let i = 0; i < K; i++) acc = polyAdd(acc, multiplyNTTs(sHat[i], ntt(u[i])));
+  return byteEncode(compress(polySub(v, nttInv(acc)), 1), 1);
+}
+
+// ───────────────────────── ML-KEM (алг. 16–21) ─────────────────────────
+const u8 = (x, len, what) => {
+  if (!(x instanceof Uint8Array) || (len !== undefined && x.length !== len)) throw new Error(`ML-KEM-768: ${what} должен быть Uint8Array[${len}]`);
+  return x;
+};
+/** Проверка ключа инкапсуляции (FIPS 203 §7.2): тип/длина и «модульная» проверка коэффициентов < q. */
+function checkEncapsulationKey(ek) {
+  u8(ek, EK_BYTES, 'ek');
+  for (let i = 0; i < K; i++) {
+    const chunk = ek.subarray(384 * i, 384 * (i + 1));
+    const re = byteEncode(byteDecode(chunk, 12), 12);
+    for (let j = 0; j < 384; j++) if (re[j] !== chunk[j]) throw new Error('ML-KEM-768: ek не прошёл модульную проверку');
+  }
+  return ek;
+}
+/** Проверка ключа декапсуляции (FIPS 203 §7.3): длина и H(ek) == h. */
+function checkDecapsulationKey(dk) {
+  u8(dk, DK_BYTES, 'dk');
+  const h = H(dk.subarray(384 * K, 768 * K + 32)), h0 = dk.subarray(768 * K + 32, 768 * K + 64);
+  for (let j = 0; j < 32; j++) if (h[j] !== h0[j]) throw new Error('ML-KEM-768: dk не прошёл проверку хэша');
+  return dk;
+}
+/** ML-KEM.KeyGen_internal(d, z) — детерминированно. seed = d ‖ z (64 байта, формат OpenSSL «raw-seed»). */
+function keygenFromSeed(seed) {
+  u8(seed, SEED_BYTES, 'seed');
+  const d = seed.subarray(0, 32), z = seed.subarray(32, 64);
+  const { ekPKE, dkPKE } = kpkeKeyGen(d);
+  return { publicKey: ekPKE, secretKey: cat(dkPKE, ekPKE, H(ekPKE), z) };
+}
+/** ML-KEM.KeyGen() → { publicKey: ek (1184), secretKey: dk (2400), seed (64) } */
+function keygen(seed = randomBytes(SEED_BYTES)) { return { ...keygenFromSeed(seed), seed: Uint8Array.from(seed) }; }
+/** ML-KEM.Encaps(ek[, m]) → { cipherText (1088), sharedSecret (32) }. m (32 байта) — только для тестов/KAT. */
+function encapsulate(ek, m = randomBytes(32)) {
+  checkEncapsulationKey(ek); u8(m, 32, 'm');
+  const [Kss, r] = G(cat(m, H(ek)));
+  return { cipherText: kpkeEncrypt(ek, m, r), sharedSecret: Uint8Array.from(Kss) };
+}
+/** ML-KEM.Decaps(dk, c) → sharedSecret (32). Неявный отказ: при подменённом c возвращает J(z ‖ c), а не ошибку. */
+function decapsulate(dk, c) {
+  checkDecapsulationKey(dk); u8(c, CT_BYTES, 'ciphertext');
+  const dkPKE = dk.subarray(0, 384 * K), ek = dk.subarray(384 * K, 768 * K + 32);
+  const h = dk.subarray(768 * K + 32, 768 * K + 64), z = dk.subarray(768 * K + 64, 768 * K + 96);
+  const m2 = kpkeDecrypt(dkPKE, c);
+  const [K2, r2] = G(cat(m2, h));
+  const Kbar = J(cat(z, c));
+  const c2 = kpkeEncrypt(ek, m2, r2);
+  let diff = 0; for (let i = 0; i < CT_BYTES; i++) diff |= c[i] ^ c2[i];
+  const mask = -((diff | -diff) >>> 31) & 0xff; // 0xff, если шифртексты различаются
+  return Uint8Array.from(K2, (b, i) => (b & ~mask) | (Kbar[i] & mask));
+}
+
+const ML_KEM_768 = Object.freeze({
+  name: 'ML-KEM-768', standard: 'NIST FIPS 203',
+  EK_BYTES, DK_BYTES, CT_BYTES, SS_BYTES, SEED_BYTES,
+  keygen, keygenFromSeed, encapsulate, decapsulate, checkEncapsulationKey, checkDecapsulationKey,
+});
+return { ML_KEM_768, keygen, keygenFromSeed, encapsulate, decapsulate, checkEncapsulationKey, checkDecapsulationKey, EK_BYTES, DK_BYTES, CT_BYTES, SS_BYTES, SEED_BYTES, sha3_256, sha3_512, shake128, shake256 };
+})();
+// ═══ END src/mlkem768.js ═══
+
+// ───────────────────────── v2-PQ: гибрид X25519 + ML-KEM-768 (совместим с src/pq.js) ─────────────────────────
+const PQ_MAGIC = 'ᛩᚹᚨᛚᚲ', PQ_ADDR = 'valk-pq:', PQ_VERSION = 3, PQ_HDR = 1 + 32 + 1088;
+const INFO_PQSEED = enc8.encode('valknet/pq/v2/ml-kem-768/seed'), PQ_COMBINER = enc8.encode('ValkNet-PQ-v2-X25519-MLKEM768');
+const PQ_LA = enc8.encode('valknet/pq/v2/A'), PQ_LB = enc8.encode('valknet/pq/v2/B');
+const hexOf = (b) => [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+const pqCache = new Map();
+/** valk-sk → { sk, x, ek, dk } : ML-KEM seed = HKDF-SHA256(sk, "", "valknet/pq/v2/ml-kem-768/seed", 64) = d ‖ z */
+function pqIdOf(sk) {
+  const k = hexOf(sk); let v = pqCache.get(k); if (v) return v;
+  const kp = MLKEM.keygenFromSeed(hkdf(sk, new Uint8Array(0), INFO_PQSEED, 64));
+  v = { sk, x: pubFromPriv(sk), ek: kp.publicKey, dk: kp.secretKey }; pqCache.set(k, v); return v;
+}
+const pqAddrOf = (sk) => { const i = pqIdOf(sk); return PQ_ADDR + encodeWithChecksum(cat(i.x, i.ek), 4); };
+function parsePQAddr(a) {
+  a = a.trim(); if (!a.startsWith(PQ_ADDR)) throw new Error('addr');
+  const b = decodeWithChecksum(a.slice(PQ_ADDR.length), 4); if (b.length !== 32 + 1184) throw new Error('addr');
+  const ek = b.slice(32); MLKEM.checkEncapsulationKey(ek); return { x: b.slice(0, 32), ek };
+}
+const pqCombine = (ssX, ssM, ct, E, X, ek) => hkdf(cat(ssX, ssM), cat(X, MLKEM.sha3_256(ek)), cat(PQ_COMBINER, ct, E), 32);
+function hybridEnc(R) { // R = { x, ek }
+  const e = rnd(32), E = pubFromPriv(e), ssX = dh(e, R.x), m = MLKEM.encapsulate(R.ek);
+  return { E, ct: m.cipherText, ss: pqCombine(ssX, m.sharedSecret, m.cipherText, E, R.x, R.ek) };
+}
+function hybridDec(sk, E, ct) {
+  const i = pqIdOf(sk); return pqCombine(dh(sk, E), MLKEM.decapsulate(i.dk, ct), ct, E, i.x, i.ek);
+}
+function encryptPacketPQ(text, skS, R, minB = 1) {
+  const S = pubFromPriv(skS), h = hybridEnc(R), header = cat(Uint8Array.of(PQ_VERSION), h.E, h.ct), aad = cat(header, R.x), salt = cat(h.E, R.x);
+  const inner = seal(kdf(cat(h.ss, dh(skS, R.x)), salt, PQ_LB), aad, pad(text, rnd(16), minB));
+  const outer = seal(kdf(h.ss, salt, PQ_LA), aad, cat(S, inner));
+  const frame = cat(header, outer);
+  return { packet: PQ_MAGIC + encodeWithChecksum(frame), frame, pq: true };
+}
+function openFramePQ(frame, skR) {
+  if (frame[0] !== PQ_VERSION || frame.length < PQ_HDR + 64) throw new Error('frame');
+  const R = pubFromPriv(skR), header = frame.subarray(0, PQ_HDR), E = frame.slice(1, 33), ct = frame.slice(33, PQ_HDR);
+  const aad = cat(header, R), salt = cat(E, R), ss = hybridDec(skR, E, ct);
+  const a = open(kdf(ss, salt, PQ_LA), aad, frame.subarray(PQ_HDR)), S = a.slice(0, 32);
+  const plain = open(kdf(cat(ss, dh(skR, S)), salt, PQ_LB), aad, a.subarray(32));
+  return { sender: addrOf(S), senderPub: S, text: unpad(plain), pq: true };
+}
+function openAny(packet, sk) {
+  const p = packet.replace(/\s+/g, '');
+  if (p.startsWith(PQ_MAGIC)) return openFramePQ(decodeWithChecksum(p.slice(PQ_MAGIC.length)), sk);
+  return openPacket(p, sk);
+}
+const openFrameAny = (frame, sk) => frame[0] === PQ_VERSION ? openFramePQ(frame, sk) : openPacket(MAGIC + encodeWithChecksum(frame), sk);
 
 // ───────────────────────── UI ─────────────────────────
 const $ = (id) => document.getElementById(id);
@@ -495,7 +862,8 @@ function newIdentity() {
 }
 function showId() {
   $('addr').textContent = addrOf(id.pk); $('fp').textContent = fingerprint(id.pk); $('sk').textContent = secretOf(id.sk);
-  if (!$('to').value || $('to').dataset.self === '1') { $('to').value = addrOf(id.pk); $('to').dataset.self = '1'; }
+  $('pqAddr').textContent = pqAddrOf(id.sk);
+  if (!$('to').value || $('to').dataset.self === '1') { $('to').value = $('pqOn').checked ? pqAddrOf(id.sk) : addrOf(id.pk); $('to').dataset.self = '1'; }
 }
 let toastT; function toast(s) { const e = $('toast'); e.textContent = s; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 1400); }
 async function copy(s) { try { await navigator.clipboard.writeText(s); } catch (_) { const x = document.createElement('textarea'); x.value = s; document.body.appendChild(x); x.select(); document.execCommand('copy'); x.remove(); } toast(t('copied')); }
@@ -505,10 +873,16 @@ let last = null;
 function doEncrypt() {
   const msg = $('msg').value;
   if (!msg) { setOut($('packet'), t('emptyMsg'), 'err'); return; }
-  let pkR; try { pkR = pubFromAddr($('to').value); } catch (_) { setOut($('packet'), t('noKeyErr'), 'err'); return; }
-  const r = encryptPacket(msg, id.sk, pkR); last = r;
+  const to = $('to').value.trim(), pqMode = $('pqOn').checked, t0 = performance.now();
+  let r;
+  try {
+    if (to.startsWith(PQ_ADDR)) { const R = parsePQAddr(to); r = pqMode ? encryptPacketPQ(msg, id.sk, R) : encryptPacket(msg, id.sk, R.x); }
+    else { const pkR = pubFromAddr(to); if (pqMode) { setOut($('packet'), t('needPQ'), 'err'); $('encInfo').textContent = ''; return; } r = encryptPacket(msg, id.sk, pkR); }
+  } catch (_) { setOut($('packet'), t('noKeyErr'), 'err'); return; }
+  last = r; const ms = Math.round(performance.now() - t0);
   setOut($('packet'), r.packet);
-  $('encInfo').innerHTML = `<b>${t('encOk')}</b> · ${[...r.packet].length} ${t('runes')} · ${t('frame')} ${r.frame.length} B`;
+  $('encInfo').innerHTML = `<b>${t('encOk')}</b> · <span class="pqtag">${r.pq ? t('suitePQ') : t('suiteClassic')}</span> · ${[...r.packet].length} ${t('runes')} · ${t('frame')} ${r.frame.length} B` +
+    (r.pq ? `<div class="kv" id="pqStats">${t('pqInfo', ms)}</div>` : '');
   $('packIn').value = r.packet; updatePad();
 }
 function linkOf(packet) { return location.href.split('#')[0] + '#valk=' + encodeURIComponent(packet); }
@@ -516,9 +890,9 @@ function doDecrypt() {
   let v = $('packIn').value.trim();
   const m = v.match(/#valk=(.+)$/); if (m) v = decodeURIComponent(m[1]);
   try {
-    const r = openPacket(v, id.sk);
+    const r = openAny(v, id.sk);
     setOut($('plain'), r.text, 'ok');
-    $('decInfo').innerHTML = `<b>${t('decOk')}</b> · ${t('from')}: <span class="rn">${r.sender.slice(0, 22)}…</span> · ${t('fp')} <span class="rn">${fingerprint(r.senderPub)}</span>`;
+    $('decInfo').innerHTML = `<b>${t('decOk')}</b> · <span class="pqtag">${r.pq ? t('suitePQ') : t('suiteClassic')}</span> · ${t('from')}: <span class="rn">${r.sender.slice(0, 22)}…</span> · ${t('fp')} <span class="rn">${fingerprint(r.senderPub)}</span>`;
   } catch (e) {
     const bad = ['magic', 'delim', 'rune', 'tail', 'checksum', 'frame'].includes(e.message);
     setOut($('plain'), bad ? t('badPkt') + ' (' + e.message + ')' : t('notForYou'), 'err'); $('decInfo').textContent = '';
@@ -527,21 +901,23 @@ function doDecrypt() {
 function updatePad() {
   const msg = enc8.encode($('msg').value).length;
   if (!msg) { $('padBar').innerHTML = '<i class="m" style="width:2%"></i><i class="z" style="width:98%"></i>'; $('padInfo').textContent = t('padEmpty'); return; }
-  const padded = Math.ceil((20 + msg) / BUCKET) * BUCKET, frame = 1 + 32 + 32 + 16 + padded + 16, runes = 4 + Math.ceil(frame * 8 / 5) + 1 + 7;
+  const pq = $('pqOn').checked, padded = Math.ceil((20 + msg) / BUCKET) * BUCKET, frame = (pq ? PQ_HDR : 33) + 32 + 16 + padded + 16, runes = (pq ? 5 : 4) + Math.ceil(frame * 8 / 5) + 1 + 7;
   $('padBar').innerHTML = `<i class="m" style="width:${Math.min(100, (20 + msg) / padded * 100)}%"></i><i class="z" style="flex:1"></i>`;
   $('padInfo').textContent = t('padInfo', msg, padded, frame, runes);
 }
 
 // ── луковый мини-демо ──
 const NODES = [['Odin', 'ᚨ'], ['Heimdall', 'ᚺ'], ['Loki', 'ᛚ'], ['Freya', 'ᚠ']];
-const WIRE = 1930; // условный размер на проводе (байт): 4 слоя + ядро — одинаковый на каждом хопе
+// размер на проводе (байт): 4 слоя + ядро — одинаковый на каждом хопе (PQ: каждый слой несёт E + шифртекст ML-KEM-768)
+const wireSize = () => { const pq = $('pqOn').checked; return MAXL * (pq ? PQ_STEP : STEP) + (pq ? PQ_HDR : 33) + 32 + 16 + BUCKET + 16; };
+const wireMagic = () => $('pqOn').checked ? PQ_OMAGIC : OMAGIC;
 function fakeRunes(seed, n) { let s = '', x = seed * 2654435761 >>> 0; for (let i = 0; i < n; i++) { x = (Math.imul(x ^ (x >>> 15), 2246822519) + 374761393) >>> 0; s += ALPHABET[x & 31]; } return s; }
 function renderHops(active) {
   const seedBase = last ? last.frame[40] + 7 : 42;
   $('hops').innerHTML = NODES.map(([n], i) => {
     const sees = i === 3 ? t('plainTxt') : (i === 0 ? t('layers') + ' 4 → 3' : `${t('layers')} ${4 - i} → ${3 - i}`);
     const body = i === 3 ? `<div class="kv">${t('sees')} <b>${t('plainTxt')}</b></div>` : `<div class="kv">${t('sees')} <b>${t('onlyRunes')}</b>, ${t('nextHop')}</div>`;
-    return `<div class="hop ${i === active ? 'hot' : ''}"><b>${n}</b><div class="kv">${i === 0 ? sees : (i < 3 ? sees : '')}</div>${body}<div class="rn">${i === 3 ? '“…”' : 'ᚹᚨᛚᚲ' + fakeRunes(seedBase + i, 120)}</div><div class="kv">${t('same')}: <b>${WIRE} ${t('sizeLbl')}</b></div></div>`;
+    return `<div class="hop ${i === active ? 'hot' : ''}"><b>${n}</b><div class="kv">${i === 0 ? sees : (i < 3 ? sees : '')}</div>${body}<div class="rn">${i === 3 ? '“…”' : wireMagic() + fakeRunes(seedBase + i, 120)}</div><div class="kv">${t('same')}: <b>${wireSize()} ${t('sizeLbl')}</b></div></div>`;
   }).join('');
 }
 let playing = false;
@@ -551,7 +927,7 @@ async function playRoute() {
   for (let i = 0; i < 4; i++) {
     document.querySelectorAll('.nd').forEach((e, j) => e.classList.toggle('hot', j === i));
     renderHops(i);
-    pkt.setAttribute('x', xs[i]); pkt.textContent = i === 3 ? '“…”' : 'ᚹᚨᛚᚲ' + fakeRunes(100 + i * 31 + (last ? last.frame[41] : 0), 10);
+    pkt.setAttribute('x', xs[i]); pkt.textContent = i === 3 ? '“…”' : wireMagic() + fakeRunes(100 + i * 31 + (last ? last.frame[41] : 0), 10);
     if (i < 3) { for (let s = 0; s <= 20; s++) { pkt.setAttribute('x', xs[i] + (xs[i + 1] - xs[i]) * s / 20 * 0.9); await sleep(22); } }
     await sleep(350);
   }
@@ -578,12 +954,14 @@ Object.assign(T.ru, {
   stClaimL:'Как забрать средства (одноразовый ключ → твой кошелёк)', stDl:'Скачать Solana keypair JSON (секрет!)', stDest:'твой кошелёк',
   stGasC:'SOL «на газ» для клейма', stRepacked:'Чек переупакован с подписью',
   stOpenOk:'Чек открыт, одноразовый ключ выведен', stMatch:'совпал с чеком', stHopsN:'снято слоёв ретрансляторов', stMismatch:'Адрес из чека не совпал с выведенным — чек подделан', stDlConfirm:'Файл содержит секретный ключ одноразового кошелька. Скачать?',
-  stBadMeta:'Некорректный мета-адрес (нужен valk-stealth:…)', stBadMint:'Некорректный mint', stBadAmt:'Некорректная сумма', stBadMemo:'Мемо слишком длинное', stBadSize:'Чек слишком велик', stNotForYou:'Не удалось открыть: чек предназначен не этому ключу или изменён', stBadNote:'Это не чек Stealth VALK',
+  stBadMeta:'Некорректный мета-адрес (нужен valk-stealth:… или valk-stealth-pq:…)', stBadMint:'Некорректный mint', stBadAmt:'Некорректная сумма', stBadMemo:'Мемо слишком длинное', stBadSize:'Чек слишком велик', stNotForYou:'Не удалось открыть: чек предназначен не этому ключу или изменён', stBadNote:'Это не чек Stealth VALK',
   stBadAddr:'Некорректный адрес Solana', stRpcErr:'Не удалось запросить devnet RPC:', stToken:'токен',
   stSecH:'Честная модель безопасности',
+  stPqL:'⚛ Post-Quantum Hybrid для чеков (X25519 + ML-KEM-768 · FIPS 203): одноразовый ключ выводится из гибридного секрета',
+  stKemL:'шифртекст ML-KEM-768 в чеке', stDowngrade:'PQ-чек в классическом пакете — отклонено (понижение защиты)',
   stHidH:'✔ Что скрыто', stNotH:'⚠ Что НЕ скрыто / ограничения',
-  stHid:['Связь между одноразовым адресом и главным кошельком получателя: без ключа сканирования (Diffie-Hellman) её не вывести.', 'Каждый платёж — новый, не связанный с предыдущими адрес.', 'Мемо, сумма, mint и подпись транзакции едут только внутри рунического чека (AEAD, sealed sender, padding 512 Б).', 'Маршрут: ретрансляторы видят лишь руны и следующий хоп; пакет всегда одного размера.'],
-  stNot:['Сам перевод в Solana публичен: сумма, mint, одноразовый адрес и кошелёк-источник видны в обозревателе.', 'Одноразовый ключ знает и отправитель (он тоже считает DH) — он технически может забрать средства первым. Чек — доверительный.', 'Полная приватность отправителя требует релеера/пула (shielded pool, mixer) — в прототипе их нет.', 'Забирая средства на свой основной кошелёк, ты оставляешь ончейн-связь; используй свежий кошелёк или релеер. Комиссию за клейм лучше оплатить «газом» от отправителя, а не своим кошельком.', 'JS-реализация не constant-time и не аудирована; сеть devnet — токены тестовые.'],
+  stHid:['Связь между одноразовым адресом и главным кошельком получателя: без ключа сканирования (Diffie-Hellman) её не вывести.', 'Каждый платёж — новый, не связанный с предыдущими адрес.', 'Мемо, сумма, mint и подпись транзакции едут только внутри рунического чека (AEAD, sealed sender, padding 512 Б).', 'Маршрут: ретрансляторы видят лишь руны и следующий хоп; пакет всегда одного размера.', '⚛ В режиме PQ обмен ключами чека и всех луковых слоёв — гибрид X25519 + ML-KEM-768 (FIPS 203): записанные сегодня руны квантовый компьютер завтра не расшифрует, и одноразовый ключ из них не вывести.'],
+  stNot:['Сам перевод в Solana публичен: сумма, mint, одноразовый адрес и кошелёк-источник видны в обозревателе.', 'Одноразовый ключ знает и отправитель (он тоже считает DH) — он технически может забрать средства первым. Чек — доверительный.', 'Полная приватность отправителя требует релеера/пула (shielded pool, mixer) — в прототипе их нет.', 'Забирая средства на свой основной кошелёк, ты оставляешь ончейн-связь; используй свежий кошелёк или релеер. Комиссию за клейм лучше оплатить «газом» от отправителя, а не своим кошельком.', 'JS-реализация не constant-time и не аудирована; сеть devnet — токены тестовые.', 'Постквантовая защита касается обмена ключами ValkNet (сообщения, луковые слои, вывод стелс-ключа). Ончейн-подписи Solana — Ed25519 (схема самого L1 Solana) и остаются классическими, пока Solana не обновит подписи на уровне L1.'],
 });
 Object.assign(T.en, {
   tabEnc:'ᚹ Encryptor', tabSt:'ᛋ Stealth VALK',
@@ -601,12 +979,14 @@ Object.assign(T.en, {
   stClaimL:'How to claim (one-time key → your wallet)', stDl:'Download Solana keypair JSON (secret!)', stDest:'your wallet',
   stGasC:'SOL “for gas” for the claim', stRepacked:'Cheque repacked with the signature',
   stOpenOk:'Cheque opened, one-time key derived', stMatch:'matches the cheque', stHopsN:'relay layers peeled', stMismatch:'The address in the cheque does not match the derived one — forged cheque', stDlConfirm:'The file contains the one-time wallet’s secret key. Download?',
-  stBadMeta:'Invalid meta-address (expected valk-stealth:…)', stBadMint:'Invalid mint', stBadAmt:'Invalid amount', stBadMemo:'Memo too long', stBadSize:'Cheque too large', stNotForYou:'Cannot open: the cheque is for another key or was modified', stBadNote:'Not a Stealth VALK cheque',
+  stBadMeta:'Invalid meta-address (expected valk-stealth:… or valk-stealth-pq:…)', stBadMint:'Invalid mint', stBadAmt:'Invalid amount', stBadMemo:'Memo too long', stBadSize:'Cheque too large', stNotForYou:'Cannot open: the cheque is for another key or was modified', stBadNote:'Not a Stealth VALK cheque',
   stBadAddr:'Invalid Solana address', stRpcErr:'devnet RPC request failed:', stToken:'token',
   stSecH:'Honest security model',
+  stPqL:'⚛ Post-Quantum Hybrid for cheques (X25519 + ML-KEM-768 · FIPS 203): the one-time key is derived from the hybrid secret',
+  stKemL:'ML-KEM-768 ciphertext in cheque', stDowngrade:'PQ cheque inside a classic packet — rejected (downgrade)',
   stHidH:'✔ What is hidden', stNotH:'⚠ What is NOT hidden / limitations',
-  stHid:['The link between the one-time address and the recipient’s main wallet: it cannot be derived without the scan key (Diffie-Hellman).', 'Every payment goes to a fresh, unlinkable address.', 'Memo, amount, mint and tx signature travel only inside the runic cheque (AEAD, sealed sender, 512 B padding).', 'Routing: relays see only runes and the next hop; the packet size is constant.'],
-  stNot:['The Solana transfer itself is public: amount, mint, one-time address and the funding wallet are visible in the explorer.', 'The sender also knows the one-time key (it computes the same DH) and could technically sweep first. The cheque is trust-based.', 'Full sender privacy needs a relayer/pool (shielded pool, mixer) — not in this prototype.', 'Sweeping to your main wallet leaves an on-chain link; use a fresh wallet or a relayer. Pay the claim fee with “gas” dropped by the sender, not from your own wallet.', 'The JS implementation is not constant-time or audited; devnet tokens are test tokens.'],
+  stHid:['The link between the one-time address and the recipient’s main wallet: it cannot be derived without the scan key (Diffie-Hellman).', 'Every payment goes to a fresh, unlinkable address.', 'Memo, amount, mint and tx signature travel only inside the runic cheque (AEAD, sealed sender, 512 B padding).', 'Routing: relays see only runes and the next hop; the packet size is constant.', '⚛ In PQ mode the key exchange of the cheque and of every onion layer is the X25519 + ML-KEM-768 hybrid (FIPS 203): runes recorded today cannot be decrypted by a future quantum computer, and the one-time key cannot be derived from them.'],
+  stNot:['The Solana transfer itself is public: amount, mint, one-time address and the funding wallet are visible in the explorer.', 'The sender also knows the one-time key (it computes the same DH) and could technically sweep first. The cheque is trust-based.', 'Full sender privacy needs a relayer/pool (shielded pool, mixer) — not in this prototype.', 'Sweeping to your main wallet leaves an on-chain link; use a fresh wallet or a relayer. Pay the claim fee with “gas” dropped by the sender, not from your own wallet.', 'The JS implementation is not constant-time or audited; devnet tokens are test tokens.', 'Post-quantum protection covers ValkNet key exchange (messages, onion layers, stealth-key derivation). Solana on-chain signatures are Ed25519 (Solana L1’s own scheme) and stay classical until Solana upgrades L1 signatures.'],
 });
 // ───────────────────────── Stealth VALK (совместимо с src/stealth.js) ─────────────────────────
 const SHA512_CONST = { K: K512, H: H512 };
@@ -674,48 +1054,78 @@ function stealthDerive(sk, E) {
   const sc = scanOf(sk), seed = seedOf(dh(sc.sk, E), E, sc.pk), pub = edPubFromSeed(seed);
   return { seed, pub, address: b58enc(pub) };
 }
+// ── v2-PQ стелс (как src/stealth.js): мета = route(X25519 ‖ ek) ‖ scan(X25519 ‖ ek); seed из гибридного секрета ──
+const META_PQ = 'valk-stealth-pq:', NOTE_KIND_PQ = 'valk-stealth/2-pq', PQ_NOTE_BUCKETS = 4, NOTE_PQ_MAX = PQ_NOTE_BUCKETS * BUCKET - 20;
+const INFO_SEED_PQ = enc8.encode('valknet/stealth/pq/v2/ed25519-seed');
+const metaPQOf = (sk) => { const r = pqIdOf(sk), c = pqIdOf(scanOf(sk).sk); return META_PQ + encodeWithChecksum(cat(r.x, r.ek, c.x, c.ek), 4); };
+function parseMetaPQ(m) {
+  m = m.trim(); if (!m.startsWith(META_PQ)) throw new Error('meta');
+  const b = decodeWithChecksum(m.slice(META_PQ.length), 4); if (b.length !== 2 * 1216) throw new Error('meta');
+  const route = { x: b.slice(0, 32), ek: b.slice(32, 1216) }, scan = { x: b.slice(1216, 1248), ek: b.slice(1248) };
+  MLKEM.checkEncapsulationKey(route.ek); MLKEM.checkEncapsulationKey(scan.ek); return { route, scan };
+}
+function stealthCreatePQ(meta) {
+  const { route, scan } = parseMetaPQ(meta), h = hybridEnc(scan);
+  return { E: h.E, ct: h.ct, route, pq: true, address: b58enc(edPubFromSeed(hkdf(h.ss, cat(h.E, scan.x), INFO_SEED_PQ, 32))) };
+}
+function stealthDerivePQ(sk, E, ct) {
+  const sc = scanOf(sk), seed = hkdf(hybridDec(sc.sk, E, ct), cat(E, sc.pk), INFO_SEED_PQ, 32), pub = edPubFromSeed(seed);
+  return { seed, pub, address: b58enc(pub) };
+}
+const b64u = (b) => { let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const b64uDec = (s) => { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); };
 function toBase(ui, dec = 9) {
   const m = /^(\d+)(?:\.(\d+))?$/.exec(ui.trim()); if (!m || (m[2] || '').length > dec) throw new Error('amount');
   return (BigInt(m[1]) * 10n ** BigInt(dec) + BigInt((m[2] || '').padEnd(dec, '0') || '0')).toString();
 }
 function fromBase(b, dec = 9) { const s = BigInt(b).toString().padStart(dec + 1, '0'), f = s.slice(s.length - dec).replace(/0+$/, ''); return s.slice(0, s.length - dec) + (f ? '.' + f : ''); }
-function buildNote({ E, address, mint, amount, memo, sig }) {
-  const text = JSON.stringify({ v: 1, k: NOTE_KIND, e: b58enc(E), a: address, m: mint, n: amount, d: 9, x: memo, s: sig || null, c: 'devnet' });
+function buildNote({ E, address, mint, amount, memo, sig, ct }) {
+  const text = ct ? JSON.stringify({ v: 2, k: NOTE_KIND_PQ, e: b58enc(E), q: b64u(ct), a: address, m: mint, n: amount, d: 9, x: memo, s: sig || null, c: 'devnet' })
+    : JSON.stringify({ v: 1, k: NOTE_KIND, e: b58enc(E), a: address, m: mint, n: amount, d: 9, x: memo, s: sig || null, c: 'devnet' });
   if (enc8.encode(memo).length > MEMO_MAX) throw new Error('memo');
-  if (enc8.encode(text).length > NOTE_MAX) throw new Error('size'); return text;
+  if (enc8.encode(text).length > (ct ? NOTE_PQ_MAX : NOTE_MAX)) throw new Error('size'); return text;
 }
 function parseNote(text) {
-  const o = JSON.parse(text); if (!o || o.k !== NOTE_KIND || o.v !== 1 || !isSolAddr(o.e) || !isSolAddr(o.a)) throw new Error('note');
+  const o = JSON.parse(text), pq = !!o && o.k === NOTE_KIND_PQ && o.v === 2;
+  if (!o || (!pq && (o.k !== NOTE_KIND || o.v !== 1)) || !isSolAddr(o.e) || !isSolAddr(o.a)) throw new Error('note');
+  let ct = null; if (pq) { try { ct = b64uDec(o.q); } catch (_) { throw new Error('note'); } if (ct.length !== 1088) throw new Error('note'); }
   if (o.m !== 'SOL' && !isSolAddr(o.m)) throw new Error('note');
   if (o.s && b58dec(o.s).length !== 64) throw new Error('note');
   if (!/^\d+$/.test(String(o.n))) throw new Error('note');
-  return { E: b58dec(o.e), address: o.a, mint: o.m, amount: String(o.n), decimals: Number.isInteger(o.d) && o.d >= 0 && o.d <= 18 ? o.d : 9, memo: String(o.x || ''), sig: o.s || null };
+  return { E: b58dec(o.e), address: o.a, mint: o.m, amount: String(o.n), decimals: Number.isInteger(o.d) && o.d >= 0 && o.d <= 18 ? o.d : 9, memo: String(o.x || ''), sig: o.s || null, pq, ct };
 }
-// луковые слои (как src/onion.js)
-const OMAGIC = 'ᛚᚢᚲ', MAXL = 4, SLOT = 320, PHDR = 1 + 32 + 2 + SLOT, STEP = 32 + 16 + PHDR, INFO_O = enc8.encode('valknet/onion/v1');
-const layerKey = (shared, e, pub) => kdf(shared, cat(e, pub), INFO_O);
-function wrapLayer(nodePub, payload) {
-  const e = rnd(32), E = pubFromPriv(e);
-  return cat(E, seal(layerKey(dh(e, nodePub), E, nodePub), cat(enc8.encode(OMAGIC), E, nodePub), payload));
-}
-function onionWrap(core, recipientPub, relayPubs) {
-  const L = relayPubs.length + 1, W = MAXL * STEP + core.length, lenBuf = (n) => Uint8Array.of(n >> 8, n & 255), z = (n) => new Uint8Array(n);
+// луковые слои (как src/onion.js): classic ᛚᚢᚲ (X25519) и PQ ᛩᛚᚢᚲ (X25519 + ML-KEM-768 на каждом слое)
+const OMAGIC = 'ᛚᚢᚲ', PQ_OMAGIC = 'ᛩᛚᚢᚲ', MAXL = 4, SLOT = 320, PHDR = 1 + 32 + 2 + SLOT, STEP = 32 + 16 + PHDR, PQ_STEP = 32 + 1088 + 16 + PHDR;
+const INFO_O = enc8.encode('valknet/onion/v1'), INFO_OPQ = enc8.encode('valknet/onion/pq/v2');
+const SUITE_C = {
+  magic: OMAGIC, hdr: 32, step: STEP, id: (n) => n,
+  wrap(n, payload) { const e = rnd(32), E = pubFromPriv(e); return cat(E, seal(kdf(dh(e, n), cat(E, n), INFO_O), cat(enc8.encode(OMAGIC), E, n), payload)); },
+  key(sk, f) { const me = pubFromPriv(sk), E = f.slice(0, 32); return { k: kdf(dh(sk, E), cat(E, me), INFO_O), aad: cat(enc8.encode(OMAGIC), E, me) }; },
+};
+const SUITE_PQ = {
+  magic: PQ_OMAGIC, hdr: 32 + 1088, step: PQ_STEP, id: (n) => n.x,
+  wrap(n, payload) { const h = hybridEnc(n); return cat(h.E, h.ct, seal(kdf(h.ss, cat(h.E, n.x), INFO_OPQ), cat(enc8.encode(PQ_OMAGIC), h.E, n.x), payload)); },
+  key(sk, f) { const me = pubFromPriv(sk), E = f.slice(0, 32), ct = f.slice(32, 1120); return { k: kdf(hybridDec(sk, E, ct), cat(E, me), INFO_OPQ), aad: cat(enc8.encode(PQ_OMAGIC), E, me) }; },
+};
+function onionWrap(core, recipient, relays, suite = SUITE_C) {
+  const L = relays.length + 1, W = MAXL * suite.step + core.length, lenBuf = (n) => Uint8Array.of(n >> 8, n & 255), z = (n) => new Uint8Array(n);
   let payload = cat(Uint8Array.of(2), z(32), lenBuf(core.length), z(SLOT), core);
-  payload = cat(payload, z(W - (L - 1) * STEP - 48 - payload.length));
-  let layer = wrapLayer(recipientPub, payload), next = recipientPub;
-  for (let i = relayPubs.length - 1; i >= 0; i--) { payload = cat(Uint8Array.of(1), next, lenBuf(layer.length), z(SLOT), layer); layer = wrapLayer(relayPubs[i], payload); next = relayPubs[i]; }
+  payload = cat(payload, z(W - (L - 1) * suite.step - (suite.hdr + 16) - payload.length));
+  let layer = suite.wrap(recipient, payload), next = suite.id(recipient);
+  for (let i = relays.length - 1; i >= 0; i--) { payload = cat(Uint8Array.of(1), next, lenBuf(layer.length), z(SLOT), layer); layer = suite.wrap(relays[i], payload); next = suite.id(relays[i]); }
   const frame = cat(layer, rnd(W - layer.length));
-  return { onion: OMAGIC + encodeWithChecksum(frame), size: frame.length, next };
+  return { onion: suite.magic + encodeWithChecksum(frame), size: frame.length, next };
 }
 function onionPeel(onion, sk) {
-  const me = pubFromPriv(sk), p = onion.replace(/\s+/g, ''); if (!p.startsWith(OMAGIC)) throw new Error('magic');
-  const frame = decodeWithChecksum(p.slice(OMAGIC.length)), W = frame.length, eph = frame.subarray(0, 32);
-  const k = layerKey(dh(sk, eph), eph, me), aad = cat(enc8.encode(OMAGIC), eph, me);
+  const p = onion.replace(/\s+/g, ''), suite = p.startsWith(PQ_OMAGIC) ? SUITE_PQ : SUITE_C; if (!p.startsWith(suite.magic)) throw new Error('magic');
+  const frame = decodeWithChecksum(p.slice(suite.magic.length)), W = frame.length;
+  if (W <= suite.hdr + 16) throw new Error('layer');
+  let key; try { key = suite.key(sk, frame); } catch (_) { throw new Error('layer'); }
   for (let d = 0; d < MAXL; d++) {
-    const S = W - d * STEP; if (S <= 48) break; let pl; try { pl = open(k, aad, frame.subarray(32, S)); } catch (_) { continue; }
+    const S = W - d * suite.step; if (S <= suite.hdr + 16) break; let pl; try { pl = open(key.k, key.aad, frame.subarray(suite.hdr, S)); } catch (_) { continue; }
     const len = (pl[33] << 8) | pl[34], inner = pl.subarray(PHDR, PHDR + len); if (inner.length !== len) break;
-    if (pl[0] === 2) return { type: 'deliver', frame: inner.slice() };
-    if (pl[0] === 1) return { type: 'forward', next: addrOf(pl.slice(1, 33)), onion: OMAGIC + encodeWithChecksum(cat(inner, rnd(W - inner.length))), size: W };
+    if (pl[0] === 2) return { type: 'deliver', frame: inner.slice(), pq: suite === SUITE_PQ };
+    if (pl[0] === 1) return { type: 'forward', next: addrOf(pl.slice(1, 33)), onion: suite.magic + encodeWithChecksum(cat(inner, rnd(W - inner.length))), size: W };
     break;
   }
   throw new Error('layer');
@@ -737,17 +1147,19 @@ function stSweepCmds(note, kpFile = 'stealth-keypair.json') {
 function stOut(el, text, cls) { el.style.display = ''; setOut(el, text, cls); }
 function stMint() { return $('stAsset').value === 'sol' ? 'SOL' : $('stMint').value.trim(); }
 function stBuildFromParts(sig) {
-  const p = stLast.parts, note = buildNote({ E: p.E, address: p.address, mint: p.mint, amount: p.amount, memo: p.memo, sig });
-  const relays = stRelays.map(r => r.pk), senderSk = rnd(32);
-  const core = encryptPacket(note, senderSk, p.route).frame, w = onionWrap(core, p.route, relays);
+  const p = stLast.parts, note = buildNote({ E: p.E, address: p.address, mint: p.mint, amount: p.amount, memo: p.memo, sig, ct: p.pq ? p.ct : null });
+  const senderSk = rnd(32);
+  const w = p.pq ? onionWrap(encryptPacketPQ(note, senderSk, p.route, PQ_NOTE_BUCKETS).frame, p.route, stRelays.map(r => r.pq), SUITE_PQ)
+    : onionWrap(encryptPacket(note, senderSk, p.route).frame, p.route, stRelays.map(r => r.pk));
   stLast.note = note; stLast.onion = w.onion; stLast.size = w.size; stLast.sig = sig || null; return w;
 }
 function stRender() {
   if (!stLast) return; const n = parseNote(stLast.note);
-  $('stRes').hidden = false; $('stAddr').textContent = stLast.parts.address; $('stEph').textContent = b58enc(stLast.parts.E);
+  $('stRes').hidden = false; $('stAddr').textContent = stLast.parts.address;
+  $('stEph').textContent = b58enc(stLast.parts.E) + (stLast.parts.pq ? `\n⚛ ${t('stKemL')}: ${stLast.parts.ct.length} B (${b64u(stLast.parts.ct).slice(0, 32)}…)` : '');
   $('stExp').href = `https://explorer.solana.com/address/${stLast.parts.address}?cluster=devnet`;
   $('stCmd').textContent = stCmds(n).join('\n'); $('stOnion').textContent = stLast.onion;
-  $('stOnionInfo').innerHTML = `<b>${t('stOnionOk')}</b> · ${[...stLast.onion].length} ${t('runes')} · ${stLast.size} ${t('sizeLbl')} · ${stRelays.length ? t('stViaOn') : t('stViaOff')}`;
+  $('stOnionInfo').innerHTML = `<b>${t('stOnionOk')}</b> · <span class="pqtag">${stLast.parts.pq ? t('suitePQ') : t('suiteClassic')}</span> · ${[...stLast.onion].length} ${t('runes')} · ${stLast.size} ${t('sizeLbl')} · ${stRelays.length ? t('stViaOn') : t('stViaOff')}`;
   $('stHops').innerHTML = ST_NODES.map((nm, i) => {
     const sees = i === 0 ? t('stSeesOdin') : i < 3 ? t('stSeesRelay') : t('stSeesFreya');
     return `<div class="hop"><b>${nm}</b><div class="kv">${sees}</div><div class="kv">${t('same')}: <b>${stLast.size} ${t('sizeLbl')}</b></div></div>`;
@@ -757,18 +1169,18 @@ function stRender() {
 function stMake() {
   const msg = $('stOutMsg'); msg.style.display = 'none';
   try {
-    const meta = $('stTo').value.trim(), mint = stMint(); parseMeta(meta);
+    const meta = $('stTo').value.trim(), mint = stMint(), isPQ = meta.startsWith(META_PQ); if (isPQ) parseMetaPQ(meta); else parseMeta(meta);
     if (mint !== 'SOL' && !isSolAddr(mint)) throw new Error('mint');
     const amount = toBase($('stAmt').value); if (BigInt(amount) <= 0n) throw new Error('amount');
-    const s = stealthCreate(meta);
-    stRelays = $('stVia').checked ? [{ sk: rnd(32) }, { sk: rnd(32) }].map(r => ({ ...r, pk: pubFromPriv(r.sk) })) : [];
+    const s = isPQ ? stealthCreatePQ(meta) : stealthCreate(meta);
+    stRelays = $('stVia').checked ? [{ sk: rnd(32) }, { sk: rnd(32) }].map(r => ({ ...r, pk: pubFromPriv(r.sk), pq: isPQ ? { x: pqIdOf(r.sk).x, ek: pqIdOf(r.sk).ek } : null })) : [];
     stLast = { owner: addrOf(id.pk), parts: { ...s, mint, amount, memo: $('stMemo').value } };
     stBuildFromParts(null); stOpened = null; $('stOpenOut').textContent = ''; $('stOpenOut').className = 'out'; $('stClaim').hidden = true; $('stBalOut').textContent = '';
     stRender();
   } catch (e) { stOut(msg, stErr(e), 'err'); }
 }
 function stErr(e) {
-  const m = { meta: 'stBadMeta', mint: 'stBadMint', amount: 'stBadAmt', memo: 'stBadMemo', size: 'stBadSize', magic: 'badPkt', layer: 'stNotForYou', auth: 'stNotForYou', checksum: 'badPkt', delim: 'badPkt', rune: 'badPkt', tail: 'badPkt', note: 'stBadNote', b58: 'stBadNote', frame: 'badPkt', short: 'stNotForYou' };
+  const m = { downgrade: 'stDowngrade', meta: 'stBadMeta', mint: 'stBadMint', amount: 'stBadAmt', memo: 'stBadMemo', size: 'stBadSize', magic: 'badPkt', layer: 'stNotForYou', auth: 'stNotForYou', checksum: 'badPkt', delim: 'badPkt', rune: 'badPkt', tail: 'badPkt', note: 'stBadNote', b58: 'stBadNote', frame: 'badPkt', short: 'stNotForYou' };
   return t(m[e.message] || 'stBadNote');
 }
 function stRepack() {
@@ -794,19 +1206,22 @@ async function stBalance() {
 function stOpenNow(tamper) {
   const out = $('stOpenOut'); let v = $('stOpenIn').value.trim(); $('stClaim').hidden = true; stOpened = null;
   try {
-    if (tamper) { const f = decodeWithChecksum(v.replace(/\s+/g, '').slice(OMAGIC.length)); const g = Uint8Array.from(f); g[Math.min(700, g.length - 1)] ^= 1; v = OMAGIC + encodeWithChecksum(g); $('stOpenIn').value = v; }
-    let frame, cur = v, hops = 0;
-    if (v.replace(/\s+/g, '').startsWith(MAGIC)) frame = decodeWithChecksum(v.replace(/\s+/g, '').slice(MAGIC.length));
+    if (tamper) { const raw = v.replace(/\s+/g, ''), mg = raw.startsWith(PQ_OMAGIC) ? PQ_OMAGIC : OMAGIC; const g = Uint8Array.from(decodeWithChecksum(raw.slice(mg.length))); g[Math.min(700, g.length - 1)] ^= 1; v = mg + encodeWithChecksum(g); $('stOpenIn').value = v; }
+    let frame, cur = v, hops = 0; const raw = v.replace(/\s+/g, '');
+    if (raw.startsWith(PQ_MAGIC)) frame = decodeWithChecksum(raw.slice(PQ_MAGIC.length));
+    else if (raw.startsWith(MAGIC)) frame = decodeWithChecksum(raw.slice(MAGIC.length));
     else for (let i = 0; i <= stRelays.length + 1 && !frame; i++) {
       try { const r = onionPeel(cur, id.sk); if (r.type === 'deliver') { frame = r.frame; break; } } catch (_) {}
       const rl = stRelays[i]; if (!rl) throw new Error('layer');
       cur = onionPeel(cur, rl.sk).onion; hops++;
     }
-    const pk = openPacket(MAGIC + encodeWithChecksum(frame), id.sk), note = parseNote(pk.text), kp = stealthDerive(id.sk, note.E);
+    const pk = openFrameAny(frame, id.sk), note = parseNote(pk.text);
+    if (note.pq && !pk.pq) throw new Error('downgrade');
+    const kp = note.pq ? stealthDerivePQ(id.sk, note.E, note.ct) : stealthDerive(id.sk, note.E);
     if (kp.address !== note.address) throw new Error('mismatch');
     stOpened = { note, kp };
     out.className = 'out ok';
-    out.innerHTML = `<div><b>${t('stOpenOk')}</b></div><div class="kv">${t('stAddrL')}: <b style="font-family:monospace">${note.address}</b> ✔ ${t('stMatch')}</div>` +
+    out.innerHTML = `<div><b>${t('stOpenOk')}</b> <span class="pqtag">${note.pq ? t('suitePQ') : t('suiteClassic')}</span></div><div class="kv">${t('stAddrL')}: <b style="font-family:monospace">${note.address}</b> ✔ ${t('stMatch')}</div>` +
       `<div class="kv">${t('stAmtL')}: <b>${fromBase(note.amount, note.decimals)}</b> ${note.mint === 'SOL' ? 'SOL' : (note.mint === VALK_MINT ? 'VALK' : 'token')}</div>` +
       `<div class="kv">${t('stMemoL')}: <b></b></div><div class="kv">${t('from')}: <span class="rn">${pk.sender.slice(0, 22)}…</span> · ${t('stHopsN')}: ${hops}</div>` +
       (note.sig ? `<div class="kv"><a class="lnk" target="_blank" rel="noopener" href="https://explorer.solana.com/tx/${note.sig}?cluster=devnet">tx</a></div>` : '');
@@ -819,10 +1234,11 @@ function stDownload() {
   const arr = JSON.stringify([...stOpened.kp.seed, ...stOpened.kp.pub]), a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([arr], { type: 'application/json' })); a.download = 'stealth-keypair.json'; document.body.appendChild(a); a.click(); a.remove();
 }
+const myMeta = () => $('stPq').checked ? metaPQOf(id.sk) : metaOf(id.sk);
 function stRefresh() {
   if (stLast && stLast.owner !== addrOf(id.pk)) { stLast = null; stOpened = null; $('stRes').hidden = true; $('stClaim').hidden = true; }
-  $('stMeta').textContent = metaOf(id.sk);
-  if (!$('stTo').value || $('stTo').dataset.self !== '0') { $('stTo').value = metaOf(id.sk); $('stTo').dataset.self = '1'; }
+  $('stMeta').textContent = myMeta();
+  if (!$('stTo').value || $('stTo').dataset.self !== '0') { $('stTo').value = myMeta(); $('stTo').dataset.self = '1'; }
   $('stHid').innerHTML = T[lang].stHid.map(s => `<li>${s}</li>`).join(''); $('stNot').innerHTML = T[lang].stNot.map(s => `<li>${s}</li>`).join('');
   if (stLast) stRender();
 }
@@ -837,7 +1253,9 @@ $('tabEnc').onclick = () => showTab('enc'); $('tabSt').onclick = () => showTab('
 $('stMake').onclick = stMake; $('stRepack').onclick = stRepack; $('stBal').onclick = stBalance; $('stOpen').onclick = () => stOpenNow(false); $('stTamper').onclick = () => stOpenNow(true); $('stDl').onclick = stDownload;
 $('stTo').oninput = () => { $('stTo').dataset.self = '0'; };
 $('stAsset').onchange = () => { $('stMint').disabled = $('stAsset').value === 'sol'; };
-$('stCopyMeta').onclick = () => copy(metaOf(id.sk)); $('stCopyAddr').onclick = () => stLast && copy(stLast.parts.address); $('stCopyOnion').onclick = () => stLast && copy(stLast.onion);
+$('stCopyMeta').onclick = () => copy(myMeta());
+$('stPq').onchange = () => { try { localStorage.setItem('valk.stpq', $('stPq').checked ? '1' : '0'); } catch (_) {} $('stTo').dataset.self = '1'; $('stTo').value = ''; stRefresh(); };
+$('pqOn').onchange = () => { try { localStorage.setItem('valk.pq', $('pqOn').checked ? '1' : '0'); } catch (_) {} if ($('to').dataset.self === '1') $('to').value = ''; showId(); updatePad(); renderHops(-1); }; $('stCopyAddr').onclick = () => stLast && copy(stLast.parts.address); $('stCopyOnion').onclick = () => stLast && copy(stLast.onion);
 
 function fromHashTab() {
   if (location.hash === '#stealth') showTab('st');
@@ -848,7 +1266,7 @@ window.addEventListener('hashchange', fromHashTab);
 // ── события ──
 $('lru').onclick = () => { lang = 'ru'; localStorage.setItem('valk.lang', lang); applyLang(); };
 $('len').onclick = () => { lang = 'en'; localStorage.setItem('valk.lang', lang); applyLang(); };
-$('cAddr').onclick = () => copy(addrOf(id.pk)); $('cSk').onclick = () => copy(secretOf(id.sk));
+$('cAddr').onclick = () => copy(addrOf(id.pk)); $('cPqAddr').onclick = () => copy(pqAddrOf(id.sk)); $('cSk').onclick = () => copy(secretOf(id.sk));
 $('sk').onclick = () => { $('sk').style.filter = $('sk').style.filter ? '' : 'blur(5px)'; };
 $('newId').onclick = () => { if (!confirm(lang === 'ru' ? 'Старый ключ будет потерян. Создать новую личность?' : 'The old key will be lost. Create a new identity?')) return; id = newIdentity(); $('to').dataset.self = '1'; $('to').value = ''; showId(); stRefresh(); };
 $('to').oninput = () => { $('to').dataset.self = '0'; };
@@ -867,8 +1285,14 @@ window.addEventListener('hashchange', fromHash);
   const b = Uint8Array.from('de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f'.match(/../g).map(h => parseInt(h, 16)));
   const ok = hex(pubFromPriv(a)) === '8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a' && hex(dh(a, b)) === '4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742' && hex(sha256(enc8.encode('abc'))).startsWith('ba7816bf');
   const edOk = hex(edPubFromSeed(Uint8Array.from('9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60'.match(/../g).map(h => parseInt(h, 16))))) === 'd75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a' && hex(sha512(enc8.encode('abc'))).startsWith('ddaf35a193617aba') && b58enc(enc8.encode('Hello World!')) === '2NEpo7TZRRrLZSi2U';
-  if (!ok || !edOk) console.error('ValkNet playground: crypto self-test FAILED');
+  const pqOk = hex(MLKEM.sha3_256(enc8.encode('abc'))) === '3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532' && (() => {
+    const k = MLKEM.keygen(), e = MLKEM.encapsulate(k.publicKey), bad = Uint8Array.from(e.cipherText); bad[0] ^= 1;
+    return k.publicKey.length === 1184 && k.secretKey.length === 2400 && e.cipherText.length === 1088 && e.sharedSecret.length === 32 &&
+      hex(MLKEM.decapsulate(k.secretKey, e.cipherText)) === hex(e.sharedSecret) && hex(MLKEM.decapsulate(k.secretKey, bad)) !== hex(e.sharedSecret);
+  })();
+  if (!ok || !edOk || !pqOk) console.error('ValkNet playground: crypto self-test FAILED');
 })();
+try { $('pqOn').checked = localStorage.getItem('valk.pq') !== '0'; $('stPq').checked = localStorage.getItem('valk.stpq') !== '0'; } catch (_) {}
 id = loadId(); showId(); applyLang(); fromHash();
 showTab(location.hash === '#stealth' ? 'st' : /^#valk=/.test(location.hash) ? 'enc' : (localStorage.getItem('valk.tab') || 'enc'));
 </script>

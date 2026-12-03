@@ -35,3 +35,29 @@ test('CLI stealth: keygen → meta → create (через 2 ретранслят
   assert.ok(!opened.includes(JSON.stringify(kp)), 'секретный ключ не печатается');
   assert.match(run(d, 'stealth', 'help'), /ValkNet Stealth VALK/);
 });
+
+test('CLI v2-PQ: pq-address → encrypt (ᛩᚹᚨᛚᚲ) → decrypt; stealth meta --pq → create через PQ-ретрансляторы → open', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'valk-pq-cli-'));
+  for (const n of ['odin', 'freya', 'loki']) run(d, 'keygen', '--name', n, '--out', `${n}.json`);
+  const pqa = (n) => run(d, 'pq-address', '--key', `${n}.json`).trim();
+  const fr = pqa('freya');
+  assert.match(fr, /^valk-pq:/);
+  const packet = run(d, 'encrypt', '--key', 'odin.json', '--to', fr, 'квантово-стойко').trim();
+  assert.ok(packet.startsWith('ᛩᚹᚨᛚᚲ'));
+  assert.equal(run(d, 'decrypt', '--key', 'freya.json', packet).trim(), 'квантово-стойко');
+  assert.equal(run(d, 'decrypt', '--key', 'freya.json', '--from', pqa('odin'), packet).trim(), 'квантово-стойко');
+  const meta = run(d, 'stealth', 'meta', '--key', 'freya.json', '--pq').trim();
+  assert.match(meta, /^valk-stealth-pq:/);
+  const out = run(d, 'stealth', 'create', '--to', meta, '--amount', '3', '--memo', 'pq', '--via', pqa('loki'));
+  const address = /стелс-адрес \(Solana\): (\w+)/.exec(out)[1];
+  const onion = out.split('\n').find((l) => l.startsWith('ᛩᛚᚢᚲ'));
+  assert.ok(onion, 'PQ-лук в выводе');
+  return import('../src/stealth.js').then(({ relayThrough }) => {
+    const loki = JSON.parse(fs.readFileSync(path.join(d, 'loki.json'))).secret;
+    fs.writeFileSync(path.join(d, 'cheque.txt'), relayThrough(onion, [loki]));
+    const opened = run(d, 'stealth', 'open', '--key', 'freya.json', 'cheque.txt');
+    assert.match(opened, /постквантовый/);
+    assert.match(opened, new RegExp(`адрес: ${address}`));
+    assert.match(opened, /совпал/);
+  });
+});

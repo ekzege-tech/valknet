@@ -133,3 +133,33 @@ test('Демо-хаб: 4 узла, обычный и луковый режимы
     fs.rmSync(dir, { recursive: true });
   }
 });
+
+test('Демо-хаб v2-PQ: луковый маршрут X25519 + ML-KEM-768 через живые узлы, награды VALK, злой Loki → слэшинг', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'valk-pq-'));
+  const hub = await startHub({ port: 0, dataDir: dir, randomPorts: true, ledgerBits: 1024 });
+  try {
+    const j = (p, b) => fetch(hub.url + p, { method: 'POST', body: JSON.stringify(b) }).then((r) => r.json());
+    const bal = (n) => hub.ledger.acct(hub.nodes[n].address);
+    const info = await (await fetch(hub.nodes.Freya.url + '/info')).json();
+    assert.ok(info.pqAddress.startsWith('valk-pq:'));
+    const o = await j('/api/send', { from: 'Odin', to: 'Freya', text: 'Постквантово через лук', mode: 'onion', pq: true });
+    assert.ok(o.packet.startsWith('ᛩᛚᚢᚲ'), 'PQ-лук');
+    await until(() => hub.nodes.Freya.inbox.length === 1);
+    const msg = hub.nodes.Freya.inbox[0];
+    assert.equal(msg.text, 'Постквантово через лук'); assert.equal(msg.suite, 'pq');
+    assert.equal(msg.from, hub.nodes.Odin.address);
+    await until(() => bal('Loki').earned === 1 && bal('Heimdall').earned === 1);
+    const relayEvents = hub.history.filter((e) => e.type === 'relay' && e.mode === 'onion');
+    const h = relayEvents.find((e) => e.node === 'Heimdall'), l = relayEvents.find((e) => e.node === 'Loki');
+    assert.equal(h.runes, l.runes, 'одинаковый размер на каждом хопе');
+    await j('/api/tamper', { on: true });
+    await j('/api/send', { from: 'Odin', to: 'Freya', text: 'подменят?', mode: 'onion', pq: true });
+    await until(() => hub.history.some((e) => e.type === 'reject' && e.node === 'Freya'));
+    await until(() => bal('Loki').slashed > 0);
+    assert.equal(hub.nodes.Freya.inbox.length, 1);
+    assert.equal(bal('Loki').stake, 40); assert.equal(bal('Heimdall').stake, 50);
+  } finally {
+    await hub.stop();
+    fs.rmSync(dir, { recursive: true });
+  }
+});

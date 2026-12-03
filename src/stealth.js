@@ -18,13 +18,26 @@
 // Чек (note): компактный JSON с E, адресом, mint, суммой, мемо, подписью транзакции и сетью.
 // Он упаковывается в обычный пакет ValkNet (sealed sender + padding 512) и оборачивается луковыми слоями
 // Odin → Heimdall → Loki → Freya фиксированного размера (src/onion.js): на проводе — только руны.
+//
+// v2-PQ (постквантовый режим, X25519 + ML-KEM-768 / FIPS 203 — см. POST_QUANTUM.md):
+//   мета-адрес  valk-stealth-pq:…  =  route(X25519 32 ‖ ML-KEM ek 1184) ‖ scan(X25519 32 ‖ ML-KEM ek 1184)
+//   (ML-KEM-ключи детерминированно выводятся из valk-sk и из scanSecret — src/pq.js).
+//   Отправитель: (E, ct, ss) = HybridEncaps(scan);  seed = HKDF-SHA256(ss, salt = E ‖ scanX25519, "valknet/stealth/pq/v2/ed25519-seed")
+//   Получатель:  ss = HybridDecaps(scanSecret, E, ct) → тот же seed. Шифртекст ML-KEM ct едет внутри чека (поле q),
+//   а сам чек — внутри PQ-лука ᛩᛚᚢᚲ…  Квантовый противник, записавший руны сегодня, позже НЕ сможет вывести
+//   одноразовый ключ: для этого нужно сломать и X25519, и ML-KEM-768.
+//   Чек PQ всегда занимает ровно PQ_NOTE_BUCKETS × 512 байт → размер пакета константен.
 import { createPrivateKey, createPublicKey, hkdfSync, sign as edSign } from 'node:crypto';
 import { encodeWithChecksum, decodeWithChecksum } from './runes.js';
 import {
-  generateKeyPair, toPriv, publicFromPrivate, openPacket,
+  generateKeyPair, toPriv, publicFromPrivate,
   _dh as dh, ValkCryptoError, PAD_BUCKET,
 } from './crypto.js';
-import { onionEncrypt, peelOnionLayer, ONION_MAGIC } from './onion.js';
+import { onionEncrypt, onionEncryptPQ, peelOnionLayer, ONION_MAGIC, PQ_ONION_MAGIC } from './onion.js';
+import {
+  pqIdentity, toPQPub, hybridEncapsulate, hybridDecapsulate, openAnyPacket,
+  PQ_PUBLIC_BYTES, CT_BYTES,
+} from './pq.js';
 
 export const META_PREFIX = 'valk-stealth:';
 export const VALK_MINT_DEVNET = '8LBPjSjXZ4MCRb8XsroUPsJV4r9BMcbwez9CU65ELgPq';
@@ -35,6 +48,11 @@ export const NOTE_MAX_BYTES = PAD_BUCKET - 20; // note обязан влезат
 export const MEMO_MAX = 100;
 const INFO_SCAN = Buffer.from('valknet/stealth/v1/scan');
 const INFO_SEED = Buffer.from('valknet/stealth/v1/ed25519-seed');
+export const META_PQ_PREFIX = 'valk-stealth-pq:';
+export const NOTE_KIND_PQ = 'valk-stealth/2-pq';
+export const PQ_NOTE_BUCKETS = 4;
+export const NOTE_PQ_MAX_BYTES = PQ_NOTE_BUCKETS * PAD_BUCKET - 20;
+const INFO_SEED_PQ = Buffer.from('valknet/stealth/pq/v2/ed25519-seed');
 const PKCS8_ED = Buffer.from('302e020100300506032b657004220420', 'hex');
 
 export class StealthError extends ValkCryptoError {}
@@ -90,7 +108,22 @@ export function parseMetaAddress(meta) {
   if (b.length !== 64) throw new StealthError('неверная длина мета-адреса');
   return { routePublic: Buffer.from(b.subarray(0, 32)), scanPublic: Buffer.from(b.subarray(32)) };
 }
-const isMeta = (x) => typeof x === 'string' && x.trim().startsWith(META_PREFIX);
+const isMeta = (x) => typeof x === 'string' && (x.trim().startsWith(META_PREFIX) || x.trim().startsWith(META_PQ_PREFIX));
+export const isPQMeta = (x) => typeof x === 'string' && x.trim().startsWith(META_PQ_PREFIX);
+
+/** valk-sk:… → valk-stealth-pq:… (постквантовый мета-адрес, ~3.9k рун: два ключа ML-KEM-768). */
+export function stealthMetaAddressPQ(valkSecret) {
+  const priv = toPriv(valkSecret);
+  const route = pqIdentity(priv), scan = pqIdentity(deriveScanKeys(priv).scanSecret);
+  return META_PQ_PREFIX + encodeWithChecksum(Buffer.concat([route.x25519Public, route.ek, scan.x25519Public, scan.ek]), 4);
+}
+export function parseMetaAddressPQ(meta) {
+  if (!isPQMeta(meta)) throw new StealthError('PQ мета-адрес должен начинаться с valk-stealth-pq:');
+  const b = decodeWithChecksum(meta.trim().slice(META_PQ_PREFIX.length), 4);
+  if (b.length !== 2 * PQ_PUBLIC_BYTES) throw new StealthError('неверная длина PQ мета-адреса');
+  const route = toPQPub(Buffer.from(b.subarray(0, PQ_PUBLIC_BYTES))), scan = toPQPub(Buffer.from(b.subarray(PQ_PUBLIC_BYTES)));
+  return { route, scan, routePublic: route.x25519, scanPublic: scan.x25519 };
+}
 
 // ───────────── одноразовый адрес ─────────────
 function seedFrom(shared, eph, scanPub) {
@@ -110,6 +143,24 @@ export function deriveStealthKeypair(valkSecret, ephemeralPublic) {
   return ed25519FromSeed(seedFrom(dh(scanSecret, E), E, scanPublic));
 }
 
+const seedFromPQ = (ss, eph, scanX) => Buffer.from(hkdfSync('sha256', ss, Buffer.concat([eph, scanX]), INFO_SEED_PQ, 32));
+/** PQ-отправитель: meta-pq → { address, ephemeral (Base58), kemCiphertext (Buffer 1088), … } */
+export function createStealthAddressPQ(meta) {
+  const { scan, route } = parseMetaAddressPQ(meta);
+  const kem = hybridEncapsulate(scan);
+  const kp = ed25519FromSeed(seedFromPQ(kem.sharedSecret, kem.ephemeral, scan.x25519));
+  return { address: kp.address, ephemeralPublic: kem.ephemeral, ephemeral: base58Encode(kem.ephemeral), kemCiphertext: kem.ciphertext, route, keypair: kp };
+}
+/** PQ-получатель: valk-sk + E + ct(ML-KEM) → одноразовая пара Ed25519. */
+export function deriveStealthKeypairPQ(valkSecret, ephemeralPublic, kemCiphertext) {
+  const E = typeof ephemeralPublic === 'string' ? base58Decode(ephemeralPublic) : ephemeralPublic;
+  const ct = typeof kemCiphertext === 'string' ? Buffer.from(kemCiphertext, 'base64url') : kemCiphertext;
+  if (!Buffer.isBuffer(E) || E.length !== 32) throw new StealthError('эфемерный ключ должен быть 32 байта');
+  if (!Buffer.isBuffer(ct) || ct.length !== CT_BYTES) throw new StealthError('шифртекст ML-KEM-768 должен быть 1088 байт');
+  const { scanSecret, scanPublic } = deriveScanKeys(valkSecret);
+  return ed25519FromSeed(seedFromPQ(hybridDecapsulate(scanSecret, E, ct), E, scanPublic));
+}
+
 // ───────────── чек (note) ─────────────
 /** Сумма в базовых единицах (lamports / 10^-9 VALK) — строка, чтобы не терять точность. */
 export function toBaseUnits(ui, decimals = VALK_DECIMALS) {
@@ -126,7 +177,7 @@ export function fromBaseUnits(base, decimals = VALK_DECIMALS) {
 }
 
 /** Собрать чек. Поля: ephemeral (E, Base58), address, mint ('SOL' или адрес mint), amount (базовые единицы), decimals, memo, sig, network. */
-export function buildNote({ ephemeral, address, mint = VALK_MINT_DEVNET, amount, decimals, memo = '', sig = null, network = 'devnet' }) {
+export function buildNote({ ephemeral, address, mint = VALK_MINT_DEVNET, amount, decimals, memo = '', sig = null, network = 'devnet', kemCiphertext = null }) {
   if (!isSolanaAddress(ephemeral)) throw new StealthError('ephemeral: некорректный ключ');
   if (!isSolanaAddress(address)) throw new StealthError('address: некорректный адрес Solana');
   if (mint !== NATIVE && !isSolanaAddress(mint)) throw new StealthError('mint: некорректный адрес');
@@ -134,16 +185,27 @@ export function buildNote({ ephemeral, address, mint = VALK_MINT_DEVNET, amount,
   if (Buffer.byteLength(memo) > MEMO_MAX) throw new StealthError(`мемо длиннее ${MEMO_MAX} байт`);
   if (sig !== null && (typeof sig !== 'string' || base58Decode(sig).length !== 64)) throw new StealthError('sig: подпись Solana должна быть Base58 (64 байта)');
   const d = decimals ?? (mint === NATIVE ? 9 : VALK_DECIMALS);
-  const note = { v: 1, k: NOTE_KIND, e: ephemeral, a: address, m: mint, n: String(amount), d, x: memo, s: sig, c: network };
-  const text = JSON.stringify(note);
-  if (Buffer.byteLength(text) > NOTE_MAX_BYTES) throw new StealthError(`чек слишком велик (${Buffer.byteLength(text)} > ${NOTE_MAX_BYTES} байт)`);
+  const pq = kemCiphertext !== null && kemCiphertext !== undefined;
+  const q = pq ? (Buffer.isBuffer(kemCiphertext) ? kemCiphertext.toString('base64url') : String(kemCiphertext)) : undefined;
+  if (pq && Buffer.from(q, 'base64url').length !== CT_BYTES) throw new StealthError('kemCiphertext: ожидалось 1088 байт ML-KEM-768');
+  const note = pq ? { v: 2, k: NOTE_KIND_PQ, e: ephemeral, q, a: address, m: mint, n: String(amount), d, x: memo, s: sig, c: network }
+    : { v: 1, k: NOTE_KIND, e: ephemeral, a: address, m: mint, n: String(amount), d, x: memo, s: sig, c: network };
+  const text = JSON.stringify(note), max = pq ? NOTE_PQ_MAX_BYTES : NOTE_MAX_BYTES;
+  if (Buffer.byteLength(text) > max) throw new StealthError(`чек слишком велик (${Buffer.byteLength(text)} > ${max} байт)`);
   return text;
 }
 export function parseNote(text) {
   let o; try { o = JSON.parse(text); } catch { throw new StealthError('это не чек стелс-перевода (не JSON)'); }
-  if (!o || o.k !== NOTE_KIND || o.v !== 1) throw new StealthError('это не чек ValkNet Stealth');
+  const pq = o && o.k === NOTE_KIND_PQ && o.v === 2;
+  if (!o || (!pq && (o.k !== NOTE_KIND || o.v !== 1))) throw new StealthError('это не чек ValkNet Stealth');
   if (!isSolanaAddress(o.e) || !isSolanaAddress(o.a)) throw new StealthError('в чеке повреждены ключи/адрес');
-  return { ephemeral: o.e, address: o.a, mint: o.m, amount: String(o.n), decimals: o.d, memo: o.x || '', sig: o.s || null, network: o.c || 'devnet' };
+  let kemCiphertext = null;
+  if (pq) {
+    kemCiphertext = typeof o.q === 'string' ? Buffer.from(o.q, 'base64url') : null;
+    if (!kemCiphertext || kemCiphertext.length !== CT_BYTES) throw new StealthError('в PQ-чеке повреждён шифртекст ML-KEM-768');
+  }
+  const note = { ephemeral: o.e, address: o.a, mint: o.m, amount: String(o.n), decimals: o.d, memo: o.x || '', sig: o.s || null, network: o.c || 'devnet' };
+  return pq ? { ...note, pq: true, kemCiphertext } : note;
 }
 
 // ───────────── отправка/приём через луковую сеть ─────────────
@@ -154,15 +216,26 @@ export function parseNote(text) {
  * @returns {{ address, ephemeral, note, onion, firstHop, size }}
  */
 export function createStealthPayment(meta, { amount, mint = VALK_MINT_DEVNET, decimals, memo = '', sig = null, network = 'devnet', relays = [], senderSecret } = {}) {
-  const s = createStealthAddress(meta);
-  const note = buildNote({ ephemeral: s.ephemeral, address: s.address, mint, amount, decimals, memo, sig, network });
+  const pq = isPQMeta(meta);
+  const s = pq ? createStealthAddressPQ(meta) : createStealthAddress(meta);
+  const note = buildNote({ ephemeral: s.ephemeral, address: s.address, mint, amount, decimals, memo, sig, network, kemCiphertext: pq ? s.kemCiphertext : null });
   const r = packNote(note, meta, { relays, senderSecret });
-  return { address: s.address, ephemeral: s.ephemeral, note, onion: r.onion, firstHop: r.firstHop, size: r.size, senderKnowsKey: s.keypair };
+  return { address: s.address, ephemeral: s.ephemeral, note, onion: r.onion, firstHop: r.firstHop, size: r.size, senderKnowsKey: s.keypair, pq,
+    kemCiphertext: pq ? s.kemCiphertext : null };
+}
+/** Явный постквантовый вариант (meta — valk-stealth-pq:…, relays — PQ-адреса valk-pq:…). */
+export function createStealthPaymentPQ(meta, opts = {}) {
+  if (!isPQMeta(meta)) throw new StealthError('нужен PQ мета-адрес valk-stealth-pq:…');
+  return createStealthPayment(meta, opts);
 }
 /** Упаковать (или переупаковать — например, после появления подписи транзакции) готовый чек в луковый пакет. */
 export function packNote(noteText, meta, { relays = [], senderSecret } = {}) {
-  const { routePublic } = parseMetaAddress(meta);
   const sender = senderSecret ?? generateKeyPair().privateKey; // по умолчанию отправитель — одноразовый ключ
+  if (isPQMeta(meta)) {
+    const { route } = parseMetaAddressPQ(meta);
+    return onionEncryptPQ(noteText, sender, route, relays, { buckets: PQ_NOTE_BUCKETS });
+  }
+  const { routePublic } = parseMetaAddress(meta);
   return onionEncrypt(noteText, sender, routePublic, relays);
 }
 
@@ -185,18 +258,19 @@ export function relayThrough(onion, relaySecrets = []) {
 export function openStealthPayment(packet, valkSecret) {
   const text = String(packet).replace(/\s+/g, '');
   let frame = text;
-  if (text.startsWith(ONION_MAGIC)) {
+  if (text.startsWith(ONION_MAGIC) || text.startsWith(PQ_ONION_MAGIC)) {
     const layer = peelOnionLayer(text, valkSecret);
     if (layer.type !== 'deliver') throw new StealthError('это не слой получателя — пакет ещё должен пройти через ретрансляторы');
     frame = layer.frame;
   }
-  const { plaintext, sender } = openPacket(frame, valkSecret);
+  const { plaintext, sender, suite } = openAnyPacket(frame, valkSecret);
   const note = parseNote(plaintext);
-  const keypair = deriveStealthKeypair(valkSecret, note.ephemeral);
+  if (note.pq && suite !== 'pq') throw new StealthError('PQ-чек пришёл в классическом пакете — отклонено (понижение защиты)');
+  const keypair = note.pq ? deriveStealthKeypairPQ(valkSecret, note.ephemeral, note.kemCiphertext) : deriveStealthKeypair(valkSecret, note.ephemeral);
   if (keypair.address !== note.address) throw new StealthError('адрес из чека не совпал с выведенным — чек подделан или предназначен не вам');
-  return { note, keypair, sender, solanaKeypairJson: () => toSolanaCliJson(keypair) };
+  return { note, keypair, sender, pq: !!note.pq, suite, solanaKeypairJson: () => toSolanaCliJson(keypair) };
 }
 
 /** Быстрая проверка без секретов: «похоже ли это на луковый стелс-пакет ValkNet». */
-export const looksLikeOnion = (s) => typeof s === 'string' && s.replace(/\s+/g, '').startsWith(ONION_MAGIC);
+export const looksLikeOnion = (s) => typeof s === 'string' && (s.replace(/\s+/g, '').startsWith(ONION_MAGIC) || s.replace(/\s+/g, '').startsWith(PQ_ONION_MAGIC));
 export { isMeta };

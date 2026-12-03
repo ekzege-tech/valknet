@@ -154,3 +154,72 @@ test('несколько платежей одному получателю: р�
   assert.equal(new Set(ps.map((p) => p.address)).size, 5); assert.equal(new Set(ps.map((p) => p.onion)).size, 5);
   ps.forEach((p, i) => { const r = openStealthPayment(relayThrough(p.onion, [heimdall.secret, loki.secret]), freya.secret); assert.equal(r.keypair.address, p.address); assert.equal(r.note.amount, String(i + 1)); });
 });
+
+// ───────────── v2-PQ: стелс-чеки на гибридном X25519 + ML-KEM-768 ─────────────
+import {
+  stealthMetaAddressPQ, parseMetaAddressPQ, createStealthAddressPQ, deriveStealthKeypairPQ, createStealthPaymentPQ,
+  NOTE_KIND_PQ, PQ_NOTE_BUCKETS, isPQMeta,
+} from '../src/stealth.js';
+import { pqAddressFromSecret } from '../src/pq.js';
+import { tamperOnion as tamperOnionPQ, isPQOnion } from '../src/onion.js';
+
+test('PQ-стелс: мета-адрес valk-stealth-pq:… (route + scan: X25519 + ML-KEM-768), одноразовый адрес выводится только получателем', async () => {
+  const { generateKeyPair: gk } = await import('../src/crypto.js');
+  const st = await import('../src/stealth.js');
+  const bob = gk().privateKey, eve = gk().privateKey;
+  const meta = stealthMetaAddressPQ(bob);
+  assert.ok(isPQMeta(meta)); assert.equal([...meta].length, 3916);
+  const m = parseMetaAddressPQ(meta);
+  assert.equal(m.route.ek.length, 1184); assert.equal(m.scan.ek.length, 1184);
+  assert.deepEqual(m.routePublic, st.parseMetaAddress(st.stealthMetaAddress(bob)).routePublic, 'route X25519 тот же, что в v1');
+  const s1 = createStealthAddressPQ(meta), s2 = createStealthAddressPQ(meta);
+  assert.notEqual(s1.address, s2.address, 'каждый платёж — новый адрес');
+  assert.equal(s1.kemCiphertext.length, 1088);
+  assert.equal(deriveStealthKeypairPQ(bob, s1.ephemeral, s1.kemCiphertext).address, s1.address);
+  assert.equal(deriveStealthKeypairPQ(bob, s1.ephemeral, s1.kemCiphertext.toString('base64url')).address, s1.address);
+  assert.notEqual(deriveStealthKeypairPQ(eve, s1.ephemeral, s1.kemCiphertext).address, s1.address);
+  // одного X25519 недостаточно: с подменённым ML-KEM шифртекстом ключ НЕ выводится (нужны обе половины)
+  const bad = Buffer.from(s1.kemCiphertext); bad[100] ^= 1;
+  assert.notEqual(deriveStealthKeypairPQ(bob, s1.ephemeral, bad).address, s1.address);
+  // и классический вывод (только X25519) даёт другой адрес — PQ-ключ не сводится к v1
+  assert.notEqual(st.deriveStealthKeypair(bob, s1.ephemeral).address, s1.address);
+});
+
+test('PQ-стелс: чек 250 VALK через PQ-лук Odin → Heimdall → Loki → Freya, открытие и вывод ключа; постоянный размер', async () => {
+  const { generateKeyPair: gk } = await import('../src/crypto.js');
+  const st = await import('../src/stealth.js');
+  const freya = gk().privateKey, heim = gk().privateKey, loki = gk().privateKey;
+  const meta = stealthMetaAddressPQ(freya);
+  const pay = createStealthPaymentPQ(meta, { amount: st.toBaseUnits('250'), memo: 'Инвойс #7 — приватная оплата', relays: [pqAddressFromSecret(heim), pqAddressFromSecret(loki)] });
+  assert.ok(pay.pq); assert.ok(isPQOnion(pay.onion));
+  const note = JSON.parse(pay.note); assert.equal(note.k, NOTE_KIND_PQ); assert.equal(note.v, 2);
+  assert.equal(Buffer.from(note.q, 'base64url').length, 1088);
+  assert.equal(pay.size, 4 * 1491 + (1121 + 32 + 32 + PQ_NOTE_BUCKETS * 512));
+  const atFreya = st.relayThrough(pay.onion, [heim, loki]);
+  const o = st.openStealthPayment(atFreya, freya);
+  assert.equal(o.pq, true); assert.equal(o.suite, 'pq');
+  assert.equal(o.keypair.address, pay.address);
+  assert.equal(o.note.amount, '250000000000'); assert.equal(o.note.memo, 'Инвойс #7 — приватная оплата');
+  assert.equal(JSON.parse(o.solanaKeypairJson()).length, 64);
+  // размер не зависит от мемо/подписи
+  const pay2 = createStealthPaymentPQ(meta, { amount: '1', relays: [pqAddressFromSecret(heim), pqAddressFromSecret(loki)] });
+  assert.equal([...pay2.onion].length, [...pay.onion].length);
+  // прямая доставка без ретрансляторов тоже работает
+  assert.equal(st.openStealthPayment(createStealthPaymentPQ(meta, { amount: '5' }).onion, freya).pq, true);
+});
+
+test('PQ-стелс: подмена рун в пути отвергается; чек не для вас не открывается; понижение до v1 запрещено', async () => {
+  const { generateKeyPair: gk } = await import('../src/crypto.js');
+  const st = await import('../src/stealth.js');
+  const { onionEncrypt } = await import('../src/onion.js');
+  const freya = gk().privateKey, eve = gk().privateKey, loki = gk().privateKey;
+  const meta = stealthMetaAddressPQ(freya);
+  const pay = createStealthPaymentPQ(meta, { amount: '42', relays: [pqAddressFromSecret(loki)] });
+  const atFreya = st.relayThrough(pay.onion, [loki]);
+  for (const idx of [10, 600, 1119, 4000, 7000]) // (хвост после слоя — случайное заполнение, его не аутентифицируют)
+    assert.throws(() => st.openStealthPayment(tamperOnionPQ(atFreya, idx), freya), undefined, `байт ${idx}`);
+  assert.throws(() => st.openStealthPayment(atFreya, eve));
+  // злоумышленник кладёт PQ-чек в классический пакет — получатель отказывается
+  const classic = onionEncrypt(pay.note, gk().privateKey, st.parseMetaAddress(st.stealthMetaAddress(freya)).routePublic);
+  assert.throws(() => st.openStealthPayment(classic.onion, freya), /понижение/);
+});

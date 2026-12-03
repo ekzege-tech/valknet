@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { generateKeyPair, addressFromPublic, secretToRunes, encrypt, openPacket } from '../src/crypto.js';
-import { stealthMetaAddress, createStealthPayment, openStealthPayment, deriveStealthKeypair, isSolanaAddress, base58Encode, toBaseUnits } from '../src/stealth.js';
+import { stealthMetaAddress, stealthMetaAddressPQ, createStealthPayment, openStealthPayment, deriveStealthKeypair, isSolanaAddress, base58Encode, toBaseUnits } from '../src/stealth.js';
+import { pqAddressFromSecret, encryptPQ, openPacketPQ, decryptPQ, getMlkemBackend } from '../src/pq.js';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = process.argv[2] || path.join(root, 'playground-preview.png');
 const outSt = process.argv[3] || path.join(root, 'playground-stealth-preview.png');
@@ -27,6 +28,10 @@ try {
   await cmd('Runtime.enable'); await cmd('Log.enable'); await cmd('Page.enable');
   await cmd('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
   await cmd('Page.navigate', { url }); await sleep(1500);
+  // сначала — регрессия классического режима v1 (PQ выключен), затем — v2-PQ
+  ok((await ev("document.getElementById('pqOn').checked")) === true && (await ev("document.getElementById('stPq').checked")) === true, 'PQ-гибрид включён по умолчанию (шифратор и стелс)');
+  ok((await ev("document.getElementById('to').value")).startsWith('valk-pq:'), 'по умолчанию получатель — свой PQ-адрес valk-pq:…');
+  await ev("localStorage.setItem('valk.pq','0'); localStorage.setItem('valk.stpq','0')"); await cmd('Page.reload'); await sleep(1500);
 
   const addr = await ev("document.getElementById('addr').textContent");
   ok(/^valk:[ᚠ-ᛤ]+᛫[ᚠ-ᛤ]+$/u.test(addr), 'адрес valk:… сгенерирован в браузере');
@@ -122,6 +127,61 @@ try {
   ok((await ev("document.getElementById('doEnc').textContent")).includes('Encrypt'), 'переключатель EN работает');
   await ev("document.getElementById('lru').click()");
   await ev("document.getElementById('play').click()"); await sleep(2800);
+  // ── v2-PQ: X25519 + ML-KEM-768 (FIPS 203) прямо в браузере ⇄ Node (OpenSSL) ──
+  console.log('— v2-PQ (ML-KEM-768 в Node: ' + getMlkemBackend() + ') —');
+  await ev("document.getElementById('to').dataset.self='1'; document.getElementById('pqOn').checked=true; document.getElementById('pqOn').onchange()");
+  ok((await $v('pqBadge')).includes('ML-KEM-768'), 'бейдж «Post-Quantum Hybrid · X25519 + ML-KEM-768 · FIPS 203» в шапке');
+  const pqAddrB = await $v('pqAddr');
+  ok(pqAddrB === pqAddressFromSecret(sk), 'PQ-адрес из браузера (чистый JS ML-KEM-768 KeyGen) == Node/OpenSSL байт-в-байт (' + [...pqAddrB].length + ' рун)');
+  ok((await $v('to', 'value')) === pqAddrB, 'PQ включён → получатель по умолчанию свой valk-pq:…');
+  const pqText = 'Квантово-стойкий привет ⚛ ᚹᚨᛚᚲ';
+  await setv('msg', pqText); await click('doEnc');
+  const pqPacket = await $v('packet');
+  ok(pqPacket.startsWith('ᛩᚹᚨᛚᚲ') && [...pqPacket].length === 2729, `браузер: PQ-пакет ᛩᚹᚨᛚᚲ… (${[...pqPacket].length} рун, кадр 1697 Б)`);
+  ok((await $v('encInfo')).includes('ML-KEM-768') && (await $v('encInfo')).includes('1088'), 'инфо: X25519 + ML-KEM-768, шифртекст 1088 Б: ' + (await $v('pqStats')));
+  await click('doDec');
+  ok((await $v('plain')) === pqText && (await $v('decInfo')).includes('ML-KEM-768'), 'браузер расшифровал свой PQ-пакет (гибрид)');
+  const nPQ = openPacketPQ(pqPacket, sk);
+  ok(nPQ.plaintext === pqText && nPQ.sender === addr && nPQ.suite === 'pq', 'Node (OpenSSL ML-KEM-768) расшифровал PQ-пакет из браузера');
+  const alicePQ = generateKeyPair();
+  const fromNodePQ = encryptPQ('из Node (OpenSSL) → браузер (JS) ⚛', alicePQ.privateKey, pqAddrB);
+  await setv('packIn', fromNodePQ); await click('doDec');
+  ok((await $v('plain')) === 'из Node (OpenSSL) → браузер (JS) ⚛', 'браузер (JS ML-KEM-768 Decaps) открыл PQ-пакет Node (OpenSSL Encaps)');
+  await click('tamper');
+  ok((await $v('plain', 'className')).includes('err'), 'подмена байта в шифртексте ML-KEM → неявный отказ → AEAD отвергает');
+  await ev(`document.getElementById('to').value=${JSON.stringify(pqAddressFromSecret(bob.privateKey))}; document.getElementById('to').oninput()`);
+  await setv('msg', 'PQ для Боба'); await click('doEnc');
+  ok(decryptPQ(await $v('packet'), bob.privateKey, addr) === 'PQ для Боба', 'браузер → valk-pq: Боба → Node расшифровал, отправитель подтверждён');
+  await ev(`document.getElementById('to').value=${JSON.stringify(addressFromPublic(bob.publicKey))}; document.getElementById('to').oninput()`); await click('doEnc');
+  ok((await $v('packet', 'className')).includes('err'), 'PQ-режим не «тихо» понижается до X25519 для адреса valk:… — просит valk-pq:…');
+  await ev("document.getElementById('to').dataset.self='1'; document.getElementById('to').value=''; document.getElementById('pqOn').onchange()");
+  await setv('msg', 'да'); await click('doEnc'); const q1 = await $v('packet');
+  await setv('msg', 'x'.repeat(400)); await click('doEnc'); const q2 = await $v('packet');
+  ok([...q1].length === [...q2].length, `PQ padding: «да» и 400 символов — одинаковая длина (${[...q1].length} рун)`);
+  // PQ стелс-чек
+  await click('tabSt');
+  await ev("document.getElementById('stPq').checked=true; document.getElementById('stPq').onchange()");
+  ok((await $v('stMeta')) === stealthMetaAddressPQ(sk), 'PQ мета-адрес valk-stealth-pq:… в браузере == Node (' + [...(await $v('stMeta'))].length + ' рун)');
+  await setv('stAsset', 'valk'); await setv('stAmt', '250'); await setv('stMemo', 'Инвойс ⚛ PQ'); await ev("document.getElementById('stVia').checked=false"); await click('stMake');
+  const pqAddrSt = await $v('stAddr'), pqOn1 = await $v('stOnion');
+  ok(isSolanaAddress(pqAddrSt) && pqOn1.startsWith('ᛩᛚᚢᚲ'), 'браузер: PQ-лук ᛩᛚᚢᚲ… + одноразовый адрес Solana');
+  const npo = openStealthPayment(pqOn1, sk);
+  ok(npo.pq && npo.keypair.address === pqAddrSt && npo.note.amount === '250000000000' && npo.note.memo === 'Инвойс ⚛ PQ', 'Node вскрыл PQ-чек браузера: гибридный X25519 + ML-KEM-768 → тот же одноразовый ключ');
+  await ev("document.getElementById('stVia').checked=true"); await click('stMake');
+  const pqOn4 = await $v('stOnion'); await click('stOpen');
+  ok((await $v('stOpenOut', 'className')).includes('ok') && (await $v('stOpenOut')).includes('ML-KEM-768') && (await $v('stOpenOut')).includes(await $v('stAddr')), 'браузер: PQ-лук через Heimdall и Loki (ML-KEM на каждом слое) → получатель вывел ключ');
+  ok([...pqOn4].length === [...pqOn1].length, `размер PQ-лука одинаков с ретрансляторами и без (${[...pqOn4].length} рун)`);
+  const nodePqPay = createStealthPayment(stealthMetaAddressPQ(sk), { amount: toBaseUnits('7'), memo: 'PQ из Node' });
+  await setv('stOpenIn', nodePqPay.onion); await click('stOpen');
+  ok((await $v('stOpenOut', 'className')).includes('ok') && (await $v('stOpenOut')).includes(nodePqPay.address) && (await $v('stOpenOut')).includes('PQ из Node'), 'браузер вскрыл PQ-чек Node (OpenSSL Encaps → JS Decaps)');
+  await click('stTamper'); ok((await $v('stOpenOut', 'className')).includes('err'), 'подмена руны в PQ-луке отвергается');
+  ok((await ev("[...document.querySelectorAll('#stNot li')].some(li => li.textContent.includes('Ed25519'))")), 'честно: подписи Solana (Ed25519) остаются классическими — указано в UI');
+  await click('stMake'); await click('stOpen'); await sleep(300);
+  const shotPq = await cmd('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
+  fs.writeFileSync(outSt, Buffer.from(shotPq.result.data, 'base64')); console.log('скриншот stealth (PQ):', outSt);
+  await click('len'); ok((await $v('pqBadge')).includes('Post-Quantum'), 'EN: PQ-бейдж'); await click('lru');
+  await click('tabEnc');
+
   // красивое состояние для скриншота
   await cmd('Page.navigate', { url }); await sleep(1200);
   await ev("document.getElementById('msg').value='Привет, Асгард! Это сообщение видят только руны.'; document.getElementById('doEnc').click(); document.getElementById('doDec').click(); document.getElementById('play').click()");

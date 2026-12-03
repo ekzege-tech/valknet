@@ -1,7 +1,7 @@
 {
   "name": "valknet",
-  "version": "0.1.0",
-  "description": "ValkNet — P2P-сеть с руническим шифрованием (X25519 + ChaCha20-Poly1305)",
+  "version": "0.2.0",
+  "description": "ValkNet — P2P-сеть с руническим шифрованием: постквантовый гибрид X25519 + ML-KEM-768 (FIPS 203) + ChaCha20-Poly1305",
   "type": "module",
   "license": "MIT",
   "bin": { "valknet": "bin/valknet.js" },
@@ -10,6 +10,7 @@
     "start": "node bin/valknet.js demo",
     "test": "node --test test/*.test.js",
     "stealth:proof": "node tools/stealth-devnet-proof.mjs",
-    "playground:test": "node tools/playground-test.mjs"
+    "playground:test": "node tools/playground-test.mjs",
+    "playground:build": "node tools/build-playground.mjs"
   }
 }

@@ -92,10 +92,10 @@ function open({ key, nonce }, aad, data) {
 const LABEL = Buffer.from('valknet/v1/');
 
 // ---------- выравнивание (padding) ----------
-export function padMessage(text, receipt = randomBytes(16)) {
+export function padMessage(text, receipt = randomBytes(16), minBuckets = 1) {
   const msg = Buffer.from(text, 'utf8');
   const need = 16 + 4 + msg.length;
-  const out = Buffer.alloc(Math.max(1, Math.ceil(need / PAD_BUCKET)) * PAD_BUCKET);
+  const out = Buffer.alloc(Math.max(minBuckets, Math.ceil(need / PAD_BUCKET)) * PAD_BUCKET);
   receipt.copy(out, 0); out.writeUInt32BE(msg.length, 16); msg.copy(out, 20);
   return out;
 }

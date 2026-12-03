@@ -72,15 +72,16 @@ export async function startHub({ port = 7742, dataDir = path.join(ROOT, 'data'),
         res.write(': ok\n\n'); clients.add(res); req.on('close', () => clients.delete(res)); return;
       }
       if (req.method === 'POST' && u.pathname === '/api/send') {
-        const { from, to, text, mode = 'direct' } = await body(req);
+        const { from, to, text, mode = 'direct', pq = false } = await body(req);
         if (!nodes[from] || !nodes[to] || from === to) return json({ error: 'неверные узлы' }, 400);
         if (!String(text || '').trim()) return json({ error: 'пустое сообщение' }, 400);
         const p = shortestPath(from, to);
         const relays = p.slice(1, -1);
         const r = mode === 'onion'
-          ? nodes[from].send(nodes[to].address, String(text), { mode: 'onion', relays: relays.map((x) => nodes[x].address) })
+          ? (pq ? nodes[from].send(nodes[to].pqAddress, String(text), { mode: 'onion', relays: relays.map((x) => nodes[x].pqAddress) })
+            : nodes[from].send(nodes[to].address, String(text), { mode: 'onion', relays: relays.map((x) => nodes[x].address) }))
           : nodes[from].send(nodes[to].address, String(text), { mode: 'direct', feeHops: relays.length });
-        push({ type: 'plain', node: from, id: r.id, text: String(text), path: p, mode, t: Date.now() }); // демо: «экран отправителя»
+        push({ type: 'plain', node: from, id: r.id, text: String(text), path: p, mode, pq: !!pq, t: Date.now() }); // демо: «экран отправителя»
         return json({ ...r, path: p });
       }
       if (req.method === 'POST' && u.pathname === '/api/encrypt') {

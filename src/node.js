@@ -13,6 +13,7 @@ import {
   addressFromPublic, publicFromPrivate, toPriv, encryptEx, openPacket, isValidPacket, tamperPacket,
 } from './crypto.js';
 import { onionEncrypt, peelOnionLayer, isValidOnion, tamperOnion } from './onion.js';
+import { pqAddressFromSecret, openAnyPacket } from './pq.js';
 import { buyVouchers } from './token.js';
 
 const readJson = (req) => new Promise((res, rej) => {
@@ -30,6 +31,7 @@ export class ValkNode extends EventEmitter {
     this.name = name; this.host = host; this.port = port; this.defaultTtl = ttl;
     this.priv = toPriv(secret);
     this.address = addressFromPublic(publicFromPrivate(this.priv));
+    this.pqAddress = pqAddressFromSecret(this.priv); // valk-pq:… — X25519 + ML-KEM-768 (постквантовые луки)
     this.peers = new Map();   // url -> {url, name, address}
     this.seen = new Set();
     this.inbox = [];
@@ -39,7 +41,7 @@ export class ValkNode extends EventEmitter {
     this.on('event', (e) => { for (const c of this.sseClients) c.write(`data: ${JSON.stringify(e)}\n\n`); });
   }
   get url() { return `http://${this.host}:${this.port}`; }
-  info() { return { name: this.name, address: this.address, url: this.url, peers: [...this.peers.values()] }; }
+  info() { return { name: this.name, address: this.address, pqAddress: this.pqAddress, url: this.url, peers: [...this.peers.values()].map(({ url, name, address }) => ({ url, name, address })) }; }
   emitEvent(type, data) { this.emit('event', { type, node: this.name, t: Date.now(), ...data }); }
   peerByAddress(a) { return [...this.peers.values()].find((p) => p.address === a); }
 
@@ -95,7 +97,7 @@ export class ValkNode extends EventEmitter {
     url = url.replace(/\/$/, '');
     if (url === this.url) throw new Error('нельзя подружиться с собой');
     const info = await (await fetch(url + '/info', { signal: AbortSignal.timeout(5000) })).json();
-    const peer = { url, name: info.name, address: info.address };
+    const peer = { url, name: info.name, address: info.address, pqAddress: info.pqAddress };
     const isNew = !this.peers.has(url);
     this.peers.set(url, peer);
     if (isNew) this.emitEvent('peer', { peer });
@@ -113,6 +115,7 @@ export class ValkNode extends EventEmitter {
    * Отправить сообщение.
    *  mode 'direct' (обычный): пакет + адрес получателя видны ретрансляторам; feeHops — сколько ваучеров приложить.
    *  mode 'onion' (анонимный): relays = [адреса ретрансляторов по порядку]; каждый видит только следующий хоп.
+   *    Если to и relays — PQ-адреса valk-pq:…, лук постквантовый (X25519 + ML-KEM-768 на каждом слое).
    */
   send(to, text, { mode = 'direct', relays = [], feeHops = 0 } = {}) {
     if (mode === 'onion') {
@@ -187,8 +190,8 @@ export class ValkNode extends EventEmitter {
     }
     if (layer.type === 'deliver') {
       try {
-        const { sender, plaintext, receipt } = openPacket(layer.frame, this.priv);
-        const msg = { id: env.id, mode: 'onion', from: sender, text: plaintext, packet: env.onion, runes: runeLen(env.onion), prev: env.prev, t: Date.now() };
+        const { sender, plaintext, receipt, suite } = openAnyPacket(layer.frame, this.priv);
+        const msg = { id: env.id, mode: 'onion', suite, from: sender, text: plaintext, packet: env.onion, runes: runeLen(env.onion), prev: env.prev, t: Date.now() };
         this.inbox.push(msg);
         this.emitEvent('deliver', msg);
         this.ledger?.confirmDelivery(receipt, this.address);
