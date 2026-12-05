@@ -34,3 +34,27 @@ Explorer (devnet):
 - claim (token): https://explorer.solana.com/tx/4MFqnFHRP5KfkoTHM23saM2Da8HcCr59TT26BQz3RVezC9zUwsGRaM9wLiNq4J1P5p7jGZomkvR92iF41UUUuKY3?cluster=devnet
 - claim (SOL): https://explorer.solana.com/tx/3bngykBecRWKLFC13Dc4nFX2jUAHUvqtNWFr7Yn5YtPxZ923xah1kZxAk3VeJYUccegnCfWSRSnVs2rE66D4LuQM?cluster=devnet
 - public transfer: https://explorer.solana.com/tx/4abitmWejLyskkzBc1LU9nmS5NsGrx7D41qa15xQ2pwmbwh3nGpE2y8aNDDZT151SULhCWaccwQ2iemz2rvAubfE?cluster=devnet
+
+## Real UI (headless Chrome, mobile) ↔ Node peer, live relay — `node tools/app-ui-e2e.mjs --payer … --mint AgbUn…`
+The browser vault is created by clicking "Create my vault"; the chat reply is typed into the UI and the stealth cheque is claimed with the UI "Claim" button.
+
+```
+UI vault: wallet 96xrHSJNpqK8bd4cGfnwmazDmWXoc1q3BvJoGeYCcs2P contact 0d389fea661924518311c870e3085897
+Bob received from UI: "Yes — X25519 + ML-KEM-768, sealed sender. ᛟ" sender verified true
+screenshot /workspace/valknet/app-shots/app-chat.png
+fund Bob SOL FDAm7zXVtwYe5shbVNPaSuDZXiJhsRmzz8bJUhovxpxbX2qA5AvCxEmAxRLmvZahL6LSXtduT7rEq5P5mdVquJP
+fund Bob token VXny7hYS4G5Sqi6i9tthNDPjnoYBq5DLNnS8L4Y8YseNec5nYj7dmrCSCXFs57VKPWj6g9cpXZipLdbG5cr7jMw
+STEALTH funding tx 2sphbAeEMA5aMkjYvJqHptsFeSudAd3nTFfq1GVXt2a48ULwTiuTH35dFQF4XFazTMAQfVKyxqNE7J5Btbr2sx92 → one-time FWffWgPNySnLhVPoypSoyHR9Ztdj4G1hozP581ja4sph
+screenshot /workspace/valknet/app-shots/app-private.png
+UI CLAIM token 5kt7AdY5jQvmTH3mZpA3r6QwNiNMP56ukhv8nnJ1YM8MmwiZoJbKdaXDuWsvynxwUA3MfK7ApJ1UYZhTHFCffwHS
+UI CLAIM sol 2aWpMF8qb7rdLzdzJEehtuU5ULevLB9DViV3BwJ6zyh5ZGH5eqqL1sNFiyw8AHq7PMgpwZMR7FPERNCdiw6BvMmu
+UI wallet after claim: 4200000000 token base units, 2990000 lamports
+screenshot /workspace/valknet/app-shots/app-wallet.png
+screenshot /workspace/valknet/app-shots/app-chat-list.png
+JS errors []
+```
+
+## Test VALK faucet (`/api/faucet`)
+Faucet address `CkRJovMNvH1YE9JDQNTFrzvoc5gHy4q8gCLwSoyR7Yxe` (key = Worker secret FAUCET_SEED). The user's wallet pays the fee and ATA rent; the Worker only rate-limits
+(1 per address / 24 h, 3 per IP / 24 h, 500 per day) and co-signs. A live co-signed transaction passed `simulateTransaction` with `sigVerify: true`
+(only failed on the empty test wallet's fee: `InvalidAccountForFee`). **It hands out VALK only after the faucet address is funded with VALK.**

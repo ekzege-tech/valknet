@@ -113,3 +113,30 @@ test('app relay: отклоняет не-руны, плохие id и чужие
   const png = new Uint8Array(await (await f('/icon-512.png')).arrayBuffer()); assert.deepEqual([...png.subarray(1, 4)], [80, 78, 71]);
   assert.ok(buildAll().worker.length < 3_000_000, 'Worker укладывается в лимит');
 });
+
+test('app faucet: relay лишь со-подписывает перевод тестового VALK; клиент сам собирает то же сообщение', async () => {
+  const faucetSeed = V.rnd(32), fk = V.edKeypair(faucetSeed), user = V.edKeypair(V.rnd(32)), bh = base58Encode(Buffer.from(V.rnd(32)));
+  let sent = null;
+  const rpcMock = async (body) => {
+    const { method, params } = JSON.parse(body);
+    const r = { getBalance: { value: params[0] === fk.address ? 10_000_000 : 50_000_000 },
+      getTokenAccountsByOwner: { value: params[0] === fk.address ? [{ pubkey: 'x', account: { data: { parsed: { info: { tokenAmount: { amount: '1000000000000000', decimals: 9 } } } } } }] : [] },
+      getLatestBlockhash: { value: { blockhash: bh } }, sendTransaction: 'ok', getSignatureStatuses: { value: [{ confirmationStatus: 'confirmed', err: null }] } }[method];
+    if (method === 'sendTransaction') sent = Buffer.from(params[0], 'base64');
+    return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: r }), { headers: { 'content-type': 'application/json' } });
+  };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error('Worker не должен ходить в RPC (devnet RPC отвечает 403 для Cloudflare)'); };
+  try {
+    const w = await localWorker({ faucetSeed: V.b58enc(faucetSeed) });
+    const C = loadCore({ fetchImpl: (url, init) => (String(url).includes('solana.com') ? rpcMock(init.body) : fetchVia(w)(url, init)) });
+    C.APP.sleep = async () => {};
+    const r = await C.requestFaucet(user);
+    assert.equal(r.amount, 100_000_000_000n);
+    assert.equal(sent[0], 2, 'две подписи: пользователь (fee payer) и кран');
+    const msg = sent.subarray(1 + 128), pub = (k) => createPublicKey({ key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), Buffer.from(k.publicKey)]), format: 'der', type: 'spki' });
+    const { verify } = await import('node:crypto');
+    assert.ok(verify(null, msg, pub(user), sent.subarray(1, 65)) && verify(null, msg, pub(fk), sent.subarray(65, 129)), 'обе подписи валидны над одним сообщением');
+    const again = await C.requestFaucet(user).catch((e) => e.message); assert.match(again, /24 h/);
+  } finally { globalThis.fetch = realFetch; }
+});

@@ -4,6 +4,10 @@
 import { DurableObject } from 'cloudflare:workers';
 
 const ASSETS = /*__ASSETS__*/ {};
+// app/core.js (same code as the browser) — used by the VALK test faucet to build byte-identical transactions
+(function () { /*__CORE__*/ })();
+const V = globalThis.VALK;
+const FAUCET_AMOUNT = 100_000_000_000n, FAUCET_PER_DAY = 500, DAY = 24 * 3600 * 1000;
 const TTL_MS = 14 * 24 * 3600 * 1000, MAX_ITEMS = 200, MAX_BYTES = 64 * 1024, MAX_META = 16 * 1024;
 const HEX32 = /^[0-9a-f]{32}$/;
 const SEC = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'permissions-policy': 'camera=(self), microphone=(), geolocation=()' };
@@ -25,6 +29,14 @@ export class Relay extends DurableObject {
     for (const v of all.values()) if (now - v.ts <= TTL_MS) items.push(v);
     return { items, last: (await this.ctx.storage.get('seq')) || 0 };
   }
+  async faucetTake(addr, ipHash) {
+    const now = Date.now(), a = await this.ctx.storage.get('a:' + addr), i = (await this.ctx.storage.get('i:' + ipHash)) || [];
+    if (a && now - a < DAY) return { ok: false, error: 'this address already received test VALK in the last 24 h' };
+    const recent = i.filter((t) => now - t < DAY); if (recent.length >= 3) return { ok: false, error: 'faucet limit reached for your network today' };
+    const day = Math.floor(now / DAY), cnt = (await this.ctx.storage.get('d:' + day)) || 0; if (cnt >= FAUCET_PER_DAY) return { ok: false, error: 'daily faucet budget exhausted, try tomorrow' };
+    await this.ctx.storage.put({ ['a:' + addr]: now, ['i:' + ipHash]: [...recent, now], ['d:' + day]: cnt + 1 });
+    return { ok: true };
+  }
   async putMeta(meta) { const old = await this.ctx.storage.get('meta'); if (!old) await this.ctx.storage.put('meta', meta); return true; }
   async getMeta() { return (await this.ctx.storage.get('meta')) || null; }
 }
@@ -45,6 +57,7 @@ async function api(req, env, u) {
       return json(await stub.post(data));
     }
   }
+  if (p[1] === 'faucet') return faucet(req, env, p);
   if (p[1] === 'dir') {
     if (req.method === 'POST' && p.length === 2) {
       const meta = (await req.text()).replace(/\s+/g, '');
@@ -59,6 +72,26 @@ async function api(req, env, u) {
   }
   return json({ error: 'not found' }, 404);
 }
+
+// ── VALK test faucet (devnet): the user's wallet pays fee + ATA rent; the faucet only co-signs the token transfer ──
+function faucetKp(env) { if (!env.FAUCET_SEED) throw new Error('faucet not configured'); return V.edKeypair(V.b58dec(env.FAUCET_SEED)); }
+// Solana's public devnet RPC refuses Cloudflare Worker egress (HTTP 403), so the app passes a recent blockhash and checks balances itself;
+// the Worker only rate-limits and co-signs. A stale/fake blockhash just yields an invalid transaction.
+async function faucet(req, env, p) {
+  const kp = faucetKp(env);
+  if (req.method === 'GET') return json({ address: kp.address, mint: V.VALK_MINT, amount: String(FAUCET_AMOUNT) });
+  if (req.method !== 'POST') return json({ error: 'method' }, 405);
+  const { address, blockhash } = await req.json().catch(() => ({}));
+  if (!V.isSolAddr(address || '')) return json({ error: 'invalid Solana address' }, 400);
+  if (!V.isSolAddr(blockhash || '')) return json({ error: 'invalid blockhash' }, 400);
+  const ip = req.headers.get('cf-connecting-ip') || 'local', ipHash = await sha16('valknet-faucet:' + ip);
+  const lim = await env.RELAY.get(env.RELAY.idFromName('faucet')).faucetTake(address, ipHash);
+  if (!lim.ok) return json({ error: lim.error }, 429);
+  const { message } = V.compileMessage(address, faucetIxs(address, kp.address), blockhash);
+  return json({ blockhash, faucet: kp.address, amount: String(FAUCET_AMOUNT), signature: V.b58enc(kp.sign(message)) });
+}
+export const faucetIxs = (user, faucetAddr) => [V.IX.createAtaIdempotent(user, V.ataOf(user, V.VALK_MINT), user, V.VALK_MINT),
+  V.IX.transferChecked(V.ataOf(faucetAddr, V.VALK_MINT), V.VALK_MINT, V.ataOf(user, V.VALK_MINT), faucetAddr, FAUCET_AMOUNT, 9)];
 
 const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 export default {

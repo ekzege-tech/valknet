@@ -843,11 +843,32 @@ async function dirGet(id) {
 /** Send a chat message or a cheque to a contact through the relay. */
 async function sendEnvelope(body, sk, contact) { const packet = sealEnvelope(body, sk, contact); return { ...(await relayPost(contact.mbox, packet)), packet }; }
 
+/** Test VALK faucet (devnet): the relay co-signs a token transfer; the app rebuilds the exact message itself, so the user only ever signs
+ *  "create my token account + receive VALK" (fee and ATA rent are paid by the user's devnet SOL). */
+async function requestFaucet(kp) {
+  const info = await relayJson('/api/faucet');
+  const [mine0, pool] = await Promise.all([getBalances(kp.address, VALK_MINT), getBalances(info.address, VALK_MINT)]);
+  if (pool.valk < BigInt(info.amount)) throw new Error('The test VALK faucet is empty right now — try again later.');
+  if (mine0.lamports < 2500000n) throw new Error('Your wallet needs ~0.0025 devnet SOL for the fee and token account. Get devnet SOL first.');
+  const { value } = await rpc('getLatestBlockhash', [{ commitment: 'confirmed' }]);
+  const j = await relayJson('/api/faucet', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: kp.address, blockhash: value.blockhash }) });
+  if (j.faucet !== info.address || j.blockhash !== value.blockhash) throw new Error('unexpected faucet response');
+  const amount = BigInt(j.amount); if (amount <= 0n || amount > 10000000000000n || !isSolAddr(j.faucet)) throw new Error('unexpected faucet response');
+  const mine = ataOf(kp.address, VALK_MINT);
+  const ixs = [IX.createAtaIdempotent(kp.address, mine, kp.address, VALK_MINT), IX.transferChecked(ataOf(j.faucet, VALK_MINT), VALK_MINT, mine, j.faucet, amount, VALK_DECIMALS)];
+  const { message, signerKeys } = compileMessage(kp.address, ixs, j.blockhash);
+  if (signerKeys.length !== 2 || signerKeys[0] !== kp.address || signerKeys[1] !== j.faucet) throw new Error('unexpected faucet signers');
+  const mySig = kp.sign(message), raw = cat(cu16(2), mySig, b58dec(j.signature), message), signature = b58enc(mySig);
+  await rpc('sendTransaction', [b64std(raw), { encoding: 'base64', preflightCommitment: 'confirmed' }]);
+  await confirmSig(signature);
+  return { signature, amount };
+}
+
 if (typeof globalThis !== 'undefined') globalThis.VALK = {
   APP, ALPHABET, encodeWithChecksum, decodeWithChecksum, sha256, sha512, hkdf, pubFromPriv, addrOf, secretOf, secretFrom, fingerprint, rnd, cat, eq, hexOf,
   MLKEM, pqIdOf, pqAddrOf, parsePQAddr, encryptPacketPQ, openAny, encryptPacket, metaOf, metaPQOf, parseMetaPQ, stealthCreate, stealthCreatePQ, stealthDerive, stealthDerivePQ,
   buildNote, parseNote, toBase, fromBase, b58enc, b58dec, isSolAddr, edKeypair, parseSolanaSecret, isOnCurve, findPDA, ataOf, IX, compileMessage, signTx, b64std,
   rpc, getBalances, confirmSig, sendIxs, airdrop, sendSol, sendValkPublic, stealthFundIxs, stealthSend, stealthOpenNote, stealthClaim, explorerTx, explorerAddr,
-  mailboxOf, contactIdOf, parseContact, myContact, sealEnvelope, openEnvelope, verifySender, relayPost, relayFetch, dirPut, dirGet, sendEnvelope,
+  requestFaucet, mailboxOf, contactIdOf, parseContact, myContact, sealEnvelope, openEnvelope, verifySender, relayPost, relayFetch, dirPut, dirGet, sendEnvelope,
   VALK_MINT, TOKEN22, DEVNET_RPC, GAS_LAMPORTS, META_PQ, PQ_MAGIC,
 };

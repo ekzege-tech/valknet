@@ -35,7 +35,7 @@ export function buildAll() {
   };
   const version = createHash('sha256').update(JSON.stringify(files)).digest('hex').slice(0, 12);
   files['/sw.js'] = { type: 'text/javascript; charset=utf-8', body: put(rd('app/sw.js'), '__VERSION__', version), cache: 'no-cache' };
-  const worker = put(rd('app/worker.js'), '/*__ASSETS__*/ {}', JSON.stringify(files));
+  const worker = put(put(rd('app/worker.js'), '/*__ASSETS__*/ {}', JSON.stringify(files)), '/*__CORE__*/', core);
   return { core, html, worker, version, files };
 }
 

@@ -85,10 +85,14 @@ document.querySelectorAll('#rcvMode button').forEach((b) => b.onclick = () => { 
 $('bRcvCopy').onclick = () => copy($('rcvVal').textContent);
 $('bRcvShare').onclick = () => rcvMode === 'contact' ? share('Pay me privately or chat with me on ValkNet (devnet alpha)', linkFor(ME.id)) : copy(KP.address);
 $('bRefresh').onclick = () => { set($('walOut'), ''); refreshBal(); };
-$('bAirdrop').onclick = async (e) => {
-  e.target.disabled = true; set($('walOut'), spin('Requesting 1 devnet SOL…'));
-  try { const sig = await V.airdrop(KP.address); set($('walOut'), '✔ Airdrop confirmed ' + txLink(sig), 'ok'); refreshBal(); }
-  catch (er) { if (/410|closed/.test(String(er.message))) copy(KP.address); set($('walOut'), esc(errMsg(er)) + ' <a href="https://faucet.solana.com/" target="_blank" rel="noopener">faucet.solana.com ↗</a>', 'bad'); }
+$('bAirdrop').onclick = async () => { // the public devnet RPC faucet is closed (HTTP 410) → official web faucet
+  await copy(KP.address); window.open('https://faucet.solana.com/', '_blank', 'noopener');
+  set($('walOut'), 'Your address is copied. Paste it at <a href="https://faucet.solana.com/" target="_blank" rel="noopener">faucet.solana.com ↗</a> (network: devnet), then press ↻ Refresh.', 'mut');
+};
+$('bFaucet').onclick = async (e) => {
+  e.target.disabled = true; set($('walOut'), spin('Requesting test VALK from the ValkNet devnet faucet…'));
+  try { const r = await V.requestFaucet(KP); set($('walOut'), `✔ Received ${fmt(r.amount)} test VALK · ${txLink(r.signature)}`, 'ok'); refreshBal(); }
+  catch (er) { const m = String(er.message || er); set($('walOut'), esc(/0\.0025|devnet SOL/.test(m) ? m : errMsg(er)) + (/SOL/.test(m) ? ' <a href="https://faucet.solana.com/" target="_blank" rel="noopener">faucet.solana.com ↗</a>' : ''), 'bad'); }
   e.target.disabled = false;
 };
 async function resolveContact(input) {
