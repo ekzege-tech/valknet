@@ -128,7 +128,7 @@ ${NAV(cur)}
     ${r.body}
   </div>
 </div>
-<footer class="docfoot">${sib} · <a href="/">Back to ValkNet</a> · <a href="https://t.me/valknet" target="_blank" rel="noopener">Telegram</a> · <a href="https://github.com/ekzege-tech/valknet" target="_blank" rel="noopener">github.com/ekzege-tech/valknet</a><br>Research prototype on Solana devnet. Unaudited. Not an offer of securities; no price, yield or listing is promised.</footer>
+<footer class="docfoot">${sib} · <a href="/">Back to ValkNet</a> · <a href="https://t.me/valknet" target="_blank" rel="noopener">Telegram</a> · <a href="https://github.com/ekzege-tech/valknet" target="_blank" rel="noopener">github.com/ekzege-tech/valknet</a><br>Research prototype on Solana devnet. Unaudited. Not an offer of securities; no price, yield or listing is promised.<br>This site keeps anonymous page-view counts (path and referrer host bucket, by day). No IP addresses, cookies, full URLs or user agents are stored.</footer>
 <div class="toast" id="toast"></div>
 ${liveScript}
 <script>
