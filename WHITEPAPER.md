@@ -3,7 +3,7 @@
 **Anonymous, post-quantum messaging and private payments on Solana**
 
 Version 0.1 · 5 December 2026 · Draft for public review · Author: Nikolay (nikynik6), an individual independent developer
-Code: <https://bitbucket.org/nikynik6/valknet> · Site: <https://valknet-playground.valknet.workers.dev/> · App (devnet alpha): <https://valknet-app.valknet.workers.dev/>
+Code: <https://github.com/ekzege-tech/valknet> · also <https://bitbucket.org/nikynik6/valknet> · Site: <https://valknet-playground.valknet.workers.dev/> · App (devnet alpha): <https://valknet-app.valknet.workers.dev/>
 
 > **Status in one paragraph.** ValkNet is a working **research prototype and devnet alpha**. The cryptography, the 4-hop onion demo, the stealth-payment flow and a chat + wallet web app run today on Solana **devnet**, with worthless test tokens. It is **unaudited**. The only relay the app uses today is **a single Cloudflare Worker run by the author**, which is a centralization and trust point we describe plainly below. There is no mainnet token, no sale, no price and no listing. Everything in the "Planned" column is a plan, not a delivered product.
 
@@ -217,7 +217,8 @@ ValkNet is built by one independent developer, **Nikolay (nikynik6)**, as an ind
 
 ## 13. Verification and links
 
-* Repository: <https://bitbucket.org/nikynik6/valknet>
+* Repository (public mirror): <https://github.com/ekzege-tech/valknet>
+* Also on Bitbucket: <https://bitbucket.org/nikynik6/valknet>
 * VALK devnet mint (Token-2022): `8LBPjSjXZ4MCRb8XsroUPsJV4r9BMcbwez9CU65ELgPq` · supply 100,000,000 · 9 decimals · mint authority: none · freeze authority: none (verifiable on any devnet explorer; test token only)
 * Playground (runs in the browser, no server): <https://valknet-playground.valknet.workers.dev/>
 * App (devnet alpha): <https://valknet-app.valknet.workers.dev/>
