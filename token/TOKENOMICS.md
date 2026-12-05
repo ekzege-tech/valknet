@@ -1,3 +1,5 @@
+> **Superseded.** The canonical, English tokenomics are in [`../TOKENOMICS.md`](../TOKENOMICS.md) and the [whitepaper](../WHITEPAPER.md) (live: https://valknet-playground.valknet.workers.dev/tokenomics). Where they differ (fee split, governance wording, mainnet gates) the English document wins.
+
 # ᚹᚨᛚᚲ Токеномика VALK
 
 **VALK** — утилитарный токен сети ValkNet. Его задача — платить узлам, которые пересылают зашифрованные пакеты, и давать сети защиту от злых ретрансляторов (стейк + слэшинг). Токен не обещает дохода от владения: ценность появляется, только если сетью реально пользуются.

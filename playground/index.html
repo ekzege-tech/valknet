@@ -243,8 +243,13 @@ main:not([hidden]){animation:rise .5s cubic-bezier(.2,.7,.2,1) both}
 button{transition:border-color .2s,box-shadow .2s,color .2s,filter .2s,transform .12s}
 button:active{transform:translateY(1px)}
 .hero,.roadmap .rm-card{animation:none}
+.wplink{margin-left:auto;font-family:var(--serif);font-size:12px;letter-spacing:2px;text-transform:uppercase;text-decoration:none;color:var(--gold2);border:1px solid var(--line2);padding:7px 14px;border-radius:99px;background:rgba(12,10,14,.6);transition:.25s}
+.wplink:hover{border-color:var(--gold2);box-shadow:0 0 16px rgba(240,201,110,.3);color:#fff}
+.wplink+.trwrap{margin-left:0}
+.rm-wp{font-family:var(--serif);font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--ice);text-decoration:none;margin-top:4px;border-bottom:1px solid transparent;transition:.2s}
+.rm-wp:hover{border-bottom-color:var(--ice)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-@media(max-width:700px){.emblem{width:62px;height:62px}.emblem .valknut{width:38px;height:38px}.trwrap{margin-left:0}}
+@media(max-width:700px){.wplink{margin-left:0}.emblem{width:62px;height:62px}.emblem .valknut{width:38px;height:38px}.trwrap{margin-left:0}}
 </style>
 </head>
 <body>
@@ -255,6 +260,7 @@ button:active{transform:translateY(1px)}
   <div><h1 class="notranslate" translate="no">VALKNET</h1><small data-i="sub"></small><small class="proto" data-i="protoTag"></small></div>
   <span class="badge" data-i="badge"></span>
   <span class="badge pq" id="pqBadge" data-i="pqBadge"></span>
+  <a class="wplink" href="/whitepaper">Whitepaper</a>
   <div class="trwrap notranslate" translate="no">
     <svg class="trglobe" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="#d4a84b" stroke-width="1.4"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></g></svg>
     <select id="trSel" aria-label="Translate this page" title="Translate this page"></select>
@@ -457,11 +463,11 @@ button:active{transform:translateY(1px)}
       <span class="rm-status" data-i="rmRelSt"></span>
     </article>
   </div>
-  <div class="rm-cta"><a class="rm-cta-btn" id="appCta" href="https://valknet-app.valknet.workers.dev/" target="_blank" rel="noopener" data-i="rmCta"></a><small data-i="rmCtaSub"></small></div>
+  <div class="rm-cta"><a class="rm-cta-btn" id="appCta" href="https://valknet-app.valknet.workers.dev/" target="_blank" rel="noopener" data-i="rmCta"></a><small data-i="rmCtaSub"></small><a class="rm-wp" href="/whitepaper">Read the whitepaper &amp; tokenomics →</a></div>
 </section>
 
 <footer>
-  <span data-i="foot"></span> <a href="https://bitbucket.org/nikynik6/valknet" target="_blank" rel="noopener">bitbucket.org/nikynik6/valknet</a>
+  <span data-i="foot"></span> <a href="https://bitbucket.org/nikynik6/valknet" target="_blank" rel="noopener">bitbucket.org/nikynik6/valknet</a> · <a href="/whitepaper">Whitepaper</a> · <a href="/tokenomics">Tokenomics</a>
 </footer>
 <div class="toast" id="toast"></div>
 

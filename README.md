@@ -11,6 +11,8 @@ VALKNET_MLKEM=js npm test     # то же на чистом JS ML-KEM-768
 node bin/valknet.js demo      # 4 узла (Odin, Heimdall, Loki, Freya) + VALK + дашборд → http://localhost:7742
 ```
 
+**📄 Whitepaper & tokenomics (EN):** [`WHITEPAPER.md`](WHITEPAPER.md) · [`TOKENOMICS.md`](TOKENOMICS.md) — live: https://valknet-playground.valknet.workers.dev/whitepaper
+
 ## Протокол
 
 ### Рунический алфавит (32 руны = ровно 5 бит на руну)
