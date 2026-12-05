@@ -17,7 +17,7 @@ NAME="ValkNet"
 SYMBOL="VALK"
 DECIMALS=9
 SUPPLY=100000000
-METADATA_URI="${METADATA_URI:-https://bitbucket.org/nikynik6/valknet/raw/main/token/valk-metadata.json}"
+METADATA_URI="${METADATA_URI:-https://raw.githubusercontent.com/ekzege-tech/valknet/main/token/valk-metadata.json}"
 MINT_KEYPAIR="${MINT_KEYPAIR:-./valk-mint-keypair.json}"
 TOKEN_2022="TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
 
