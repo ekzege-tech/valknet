@@ -96,7 +96,7 @@ tbody tr:hover td{background:rgba(212,168,75,.05)}
 .docfoot{max-width:1100px;margin:6px auto 0;padding:0 26px 30px}
 @media(max-width:700px){.doc{padding:16px 14px 12px}.dochero{padding:18px 16px}}
 `;
-const NAV = (cur) => `<nav class="docnav"><a href="/">Home</a><a href="/whitepaper"${cur === 'w' ? ' class="on"' : ''}>Whitepaper</a><a href="/tokenomics"${cur === 't' ? ' class="on"' : ''}>Tokenomics</a><a href="https://valknet-app.valknet.workers.dev/" target="_blank" rel="noopener">App (devnet)</a><a href="https://github.com/ekzege-tech/valknet" target="_blank" rel="noopener">GitHub</a></nav>`;
+const NAV = (cur) => `<nav class="docnav"><a href="/">Home</a><a href="/whitepaper"${cur === 'w' ? ' class="on"' : ''}>Whitepaper</a><a href="/tokenomics"${cur === 't' ? ' class="on"' : ''}>Tokenomics</a><a href="https://valknet-app.valknet.workers.dev/" target="_blank" rel="noopener">App (devnet)</a><a href="https://t.me/valknet" target="_blank" rel="noopener">Telegram</a><a href="https://github.com/ekzege-tech/valknet" target="_blank" rel="noopener">GitHub</a></nav>`;
 function page({ file, md, cur, desc, sib }) {
   const r = render(read(md));
   const html = `<!doctype html>
@@ -128,7 +128,7 @@ ${NAV(cur)}
     ${r.body}
   </div>
 </div>
-<footer class="docfoot">${sib} · <a href="/">Back to ValkNet</a> · <a href="https://github.com/ekzege-tech/valknet" target="_blank" rel="noopener">github.com/ekzege-tech/valknet</a><br>Research prototype on Solana devnet. Unaudited. Not an offer of securities; no price, yield or listing is promised.</footer>
+<footer class="docfoot">${sib} · <a href="/">Back to ValkNet</a> · <a href="https://t.me/valknet" target="_blank" rel="noopener">Telegram</a> · <a href="https://github.com/ekzege-tech/valknet" target="_blank" rel="noopener">github.com/ekzege-tech/valknet</a><br>Research prototype on Solana devnet. Unaudited. Not an offer of securities; no price, yield or listing is promised.</footer>
 <div class="toast" id="toast"></div>
 ${liveScript}
 <script>

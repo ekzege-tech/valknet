@@ -185,7 +185,7 @@ test('app: ссылки-приглашения и запросы платежа 
 
 test('app UI: онбординг, чек-лист, подсказки «?» и понятные подписи присутствуют в сборке', () => {
   const html = buildAll().html;
-  for (const s of ['How it works', 'Create my vault', 'Getting started', 'Get free test tokens', 'Private recipient', 'Private amount', 'Regular transfer', 'Disappearing messages', 'Scan QR to pay', 'Invite a friend', 'Join ValkNet', 'Ask someone for a specific amount', 'Back up your vault', 'id="tip"'])
+  for (const s of ['How it works', 'Create my vault', 'Getting started', 'Get free test tokens', 'Private recipient', 'Private amount', 'Regular transfer', 'Disappearing messages', 'Scan QR to pay', 'Invite a friend', 'Join ValkNet', 'Ask someone for a specific amount', 'Back up your vault', 'Official Telegram', 'https://t.me/valknet', 'id="tip"'])
     assert.ok(html.includes(s), s);
   assert.ok((html.match(/class="q"/g) || []).length >= 8, 'подсказки «?»');
   for (const jargon of ['meta-address', 'Token-2022 ATA', 'ML-KEM']) assert.ok(!/<h2[^>]*>[^<]*(meta-address|Token-2022)/.test(html), jargon);
