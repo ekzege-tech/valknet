@@ -4,13 +4,21 @@
   "description": "ValkNet — P2P-сеть с руническим шифрованием: постквантовый гибрид X25519 + ML-KEM-768 (FIPS 203) + ChaCha20-Poly1305",
   "type": "module",
   "license": "MIT",
-  "bin": { "valknet": "bin/valknet.js" },
-  "engines": { "node": ">=20" },
+  "bin": {
+    "valknet": "bin/valknet.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "node bin/valknet.js demo",
     "test": "node --test test/*.test.js",
     "stealth:proof": "node tools/stealth-devnet-proof.mjs",
     "playground:test": "node tools/playground-test.mjs",
-    "playground:build": "node tools/build-playground.mjs"
+    "playground:build": "node tools/build-playground.mjs",
+    "app:build": "node tools/build-app.mjs",
+    "app:local": "node tools/app-local.mjs 8797",
+    "app:ui-check": "node tools/app-ui-check.mjs",
+    "app:e2e": "node tools/app-devnet-e2e.mjs"
   }
 }

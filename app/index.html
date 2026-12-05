@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en" translate="yes">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ValkNet App — Anonymous Chat &amp; Private Payments (devnet alpha)</title>
+<meta name="description" content="ValkNet devnet alpha: non-custodial wallet with stealth VALK payments and post-quantum end-to-end encrypted chat (X25519 + ML-KEM-768). Keys never leave your device.">
+<meta name="theme-color" content="#08070a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ValkNet">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+@font-face{font-family:ValkRunic;src:url(/fonts/runic.woff2) format("woff2");unicode-range:U+16A0-16FF;font-display:swap}
+:root{--bg:#08070a;--panel:#100d14;--panel2:#161119;--line:#3a2e22;--line2:#5a4526;--gold:#d4a84b;--gold2:#f0c96e;--ember:#e0793a;--ice:#8fe3ff;--ok:#5dffb0;--bad:#ff6b6b;--mut:#9a8f7c;--txt:#e9e1d1;--serif:'Cinzel','Palatino Linotype','Book Antiqua',Georgia,ValkRunic,serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,ValkRunic,sans-serif}
+body{min-height:100vh;padding-bottom:calc(78px + env(safe-area-inset-bottom));overflow-x:hidden}
+.mist{position:fixed;inset:-20%;z-index:-1;pointer-events:none;background:
+ radial-gradient(40% 30% at 20% 10%,rgba(212,168,75,.13),transparent 70%),radial-gradient(35% 30% at 85% 30%,rgba(143,227,255,.07),transparent 70%),
+ radial-gradient(45% 35% at 50% 95%,rgba(224,121,58,.10),transparent 70%);animation:drift 26s ease-in-out infinite alternate}
+@keyframes drift{0%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(3%,-2%,0) scale(1.05)}100%{transform:translate3d(-3%,2%,0) scale(1.02)}}
+.glyphs{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;font-family:ValkRunic,serif;color:var(--gold)}
+.glyphs span{position:absolute;bottom:-40px;opacity:0;animation:rise linear infinite}
+@keyframes rise{0%{transform:translateY(0);opacity:0}15%{opacity:.16}85%{opacity:.08}100%{transform:translateY(-110vh);opacity:0}}
+@media (prefers-reduced-motion:reduce){.mist,.glyphs span{animation:none}.glyphs{display:none}}
+header{display:flex;align-items:center;gap:12px;padding:12px 16px calc(10px);padding-top:calc(12px + env(safe-area-inset-top));border-bottom:1px solid #1d1710;background:linear-gradient(180deg,rgba(16,13,20,.92),rgba(8,7,10,.7));backdrop-filter:blur(8px);position:sticky;top:0;z-index:5}
+.valknut{width:42px;height:42px;flex:none;filter:drop-shadow(0 0 10px rgba(240,201,110,.45));animation:breathe 6s ease-in-out infinite}
+@keyframes breathe{50%{filter:drop-shadow(0 0 18px rgba(240,201,110,.75))}}
+.brand b{display:block;font-family:var(--serif);letter-spacing:6px;color:var(--gold2);font-size:19px;text-shadow:0 0 14px rgba(212,168,75,.35)}
+.brand small{color:var(--mut);letter-spacing:2px;font-size:10.5px;text-transform:uppercase}
+.hdr-r{margin-left:auto;display:flex;gap:8px;align-items:center}
+.dev{font-size:11px;font-weight:700;letter-spacing:1.5px;color:#ffb36b;border:1px solid #7a4a1e;background:#1f1208;padding:3px 8px;border-radius:99px;white-space:nowrap}
+select.tr{width:auto;background:#0c0a0e;border:1px solid var(--line);color:var(--gold);border-radius:8px;padding:5px 6px;font-size:12px;max-width:96px;-webkit-appearance:none;appearance:none}
+@media(max-width:480px){.brand small{font-size:9px;letter-spacing:1px}.brand b{font-size:17px;letter-spacing:4px}}
+.runestrip{text-align:center;font-family:ValkRunic,serif;letter-spacing:7px;color:var(--gold);opacity:.55;font-size:13px;padding:6px 0;border-bottom:1px solid #1d1710;white-space:nowrap;overflow:hidden}
+main{max-width:720px;margin:0 auto;padding:14px 14px 30px}
+.view{display:none;animation:fade .35s ease}
+.view.on{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.card{position:relative;background:linear-gradient(180deg,var(--panel2),var(--panel) 120px);border:1px solid var(--line2);border-top-color:var(--gold);border-radius:6px;padding:14px 15px;margin:0 0 14px;overflow:hidden}
+.card::before{content:"";position:absolute;left:8%;right:8%;top:0;height:1px;background:linear-gradient(90deg,transparent,var(--gold2),transparent)}
+.card h2{margin:0 0 10px;font-family:var(--serif);color:var(--gold2);font-size:13px;letter-spacing:3px;text-transform:uppercase;padding-bottom:6px;border-bottom:1px solid #2a2016;display:flex;align-items:center;gap:8px}
+.card h2 .r{font-family:ValkRunic,serif;color:var(--gold);letter-spacing:0}
+.card h2 .x{margin-left:auto;font-family:inherit;letter-spacing:0;text-transform:none;font-size:11px;color:var(--mut)}
+.bal{display:flex;gap:12px}
+.bal div{flex:1;background:#0b090d;border:1px solid var(--line);border-radius:6px;padding:10px 12px}
+.bal small{color:var(--mut);font-size:11px;letter-spacing:2px}
+.bal b{display:block;font-size:24px;color:var(--gold2);font-variant-numeric:tabular-nums;font-weight:600}
+label{display:block;font-size:11px;color:var(--mut);margin:10px 0 4px;letter-spacing:1px;text-transform:uppercase}
+input,textarea,select{width:100%;font:inherit;color:var(--txt);background:#0b090d;border:1px solid var(--line);border-radius:6px;padding:9px 11px}
+textarea{min-height:70px;resize:vertical}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 1px rgba(212,168,75,.35),0 0 14px rgba(212,168,75,.2)}
+button{font:inherit;cursor:pointer;color:var(--gold2);background:linear-gradient(180deg,#221a10,#140f0a);border:1px solid var(--line2);border-radius:6px;padding:9px 14px;transition:.2s}
+button:hover{border-color:var(--gold);box-shadow:0 0 14px rgba(212,168,75,.25)}
+button:disabled{opacity:.45;cursor:wait}
+button.pri{background:linear-gradient(180deg,#e2b95a,#a87a26);color:#140d04;border-color:#f0c96e;font-weight:700;letter-spacing:.5px}
+button.sm{padding:5px 10px;font-size:13px}
+button.ghost{background:transparent}
+button.danger{color:var(--bad);border-color:#5a2626}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.row>input,.row>select{flex:1;min-width:120px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;word-break:break-all;color:var(--ice)}
+.rn{font-family:ValkRunic,monospace;word-break:break-all;color:var(--gold);letter-spacing:1px}
+.box{background:#0b090d;border:1px solid var(--line);border-radius:6px;padding:9px 11px;max-height:120px;overflow:auto}
+.mut{color:var(--mut);font-size:13px}
+.note{font-size:12.5px;color:var(--mut);border-left:2px solid var(--line2);padding-left:10px;margin-top:10px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+.out{margin-top:10px;font-size:13px;word-break:break-word}
+.out a,a{color:var(--ice)}
+.seg{display:flex;border:1px solid var(--line2);border-radius:6px;overflow:hidden;margin-top:4px}
+.seg button{flex:1;border:0;border-radius:0;background:transparent;color:var(--mut)}
+.seg button.on{background:linear-gradient(180deg,#2a2012,#1a140c);color:var(--gold2);box-shadow:inset 0 -2px 0 var(--gold)}
+.qr{background:#f4ecd8;border-radius:8px;padding:8px;display:inline-block;line-height:0}
+.qr svg{width:180px;height:180px}
+.flexqr{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
+.flexqr>div:last-child{flex:1;min-width:200px}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;justify-content:center;gap:4px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:linear-gradient(0deg,rgba(8,7,10,.98),rgba(16,13,20,.9));border-top:1px solid #2a2016;backdrop-filter:blur(8px)}
+nav.tabs button{flex:1;max-width:150px;border:0;background:transparent;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 4px;font-size:11.5px;letter-spacing:1px}
+nav.tabs button i{font-style:normal;font-family:ValkRunic,serif;font-size:21px;line-height:1}
+nav.tabs button.on{color:var(--gold2);text-shadow:0 0 12px rgba(240,201,110,.6)}
+nav.tabs .dot{position:absolute;margin-left:22px;margin-top:-2px;width:8px;height:8px;border-radius:50%;background:var(--ember);display:none}
+.list .it{display:flex;gap:10px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:6px;margin-bottom:8px;background:#0b090d;cursor:pointer}
+.list .it:hover{border-color:var(--gold)}
+.av{width:36px;height:36px;border-radius:50%;flex:none;display:grid;place-items:center;font-family:ValkRunic,serif;color:#140d04;background:radial-gradient(circle at 30% 30%,#f0c96e,#8a6420);font-size:16px}
+.it .nm{flex:1;min-width:0}.it .nm b{display:block}.it .nm small{color:var(--mut);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.conv{display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow:auto;padding:4px 2px}
+.msg{max-width:82%;padding:8px 11px;border-radius:10px;font-size:14.5px;word-break:break-word;white-space:pre-wrap}
+.msg.in{align-self:flex-start;background:#1a1520;border:1px solid #2e2536}
+.msg.out{align-self:flex-end;background:linear-gradient(180deg,#2a2012,#1d160c);border:1px solid var(--line2)}
+.msg small{display:block;color:var(--mut);font-size:10.5px;margin-top:2px}
+.msg.cheque{border-color:var(--gold);box-shadow:0 0 12px rgba(212,168,75,.2)}
+.hero{text-align:center;padding:26px 10px 10px}
+.hero .valknut{width:96px;height:96px}
+.hero h1{font-family:var(--serif);letter-spacing:8px;color:var(--gold2);font-size:26px;margin:12px 0 4px}
+.hero p{color:var(--mut);max-width:520px;margin:6px auto}
+.pill{display:inline-block;font-size:11px;letter-spacing:1px;border:1px solid var(--line2);border-radius:99px;padding:2px 8px;color:var(--gold)}
+#toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(20px);background:#1f170c;border:1px solid var(--gold);color:var(--gold2);padding:8px 14px;border-radius:8px;opacity:0;transition:.3s;z-index:9;pointer-events:none;max-width:90vw}
+#toast.on{opacity:1;transform:translateX(-50%)}
+.spin{display:inline-block;width:12px;height:12px;border:2px solid var(--gold);border-right-color:transparent;border-radius:50%;animation:sp 1s linear infinite;vertical-align:-1px;margin-right:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+#google_translate_element,.goog-te-banner-frame,.skiptranslate iframe{display:none!important}
+body{top:0!important}
+video.scan{width:100%;max-height:260px;border-radius:6px;background:#000;display:none;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="mist" aria-hidden="true"></div>
+<div class="glyphs notranslate" translate="no" aria-hidden="true" id="glyphs"></div>
+<header>
+  <svg class="valknut notranslate" translate="no" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="vkg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f0c96e"/><stop offset="1" stop-color="#b8862c"/></linearGradient></defs><path fill="url(#vkg)" fill-rule="evenodd" d="__VALKNUT__"/></svg>
+  <div class="brand notranslate" translate="no"><b>VALKNET</b><small>Anonymity · Private Payments</small></div>
+  <div class="hdr-r">
+    <span class="dev" title="Solana devnet: test tokens only, no real value">DEVNET ALPHA</span>
+    <select class="tr notranslate" translate="no" id="trSel" aria-label="Language"><option value="en">EN ▾</option></select>
+  </div>
+</header>
+<div class="runestrip notranslate" translate="no" aria-hidden="true">ᚠᚢᚦᚨᚱᚲ ᛫ ᚷᚹᚺᚾᛁᛃ ᛫ ᛇᛈᛉᛊᛏ ᛫ ᛒᛖᛗᛚᛜ ᛫ ᛞᛟ</div>
+<div id="google_translate_element"></div>
+
+<main>
+<!-- ═════ onboarding ═════ -->
+<section class="view" id="v-start">
+  <div class="hero">
+    <svg class="valknut notranslate" translate="no" viewBox="0 0 100 100" aria-hidden="true"><path fill="url(#vkg)" fill-rule="evenodd" d="__VALKNUT__"/></svg>
+    <h1 class="notranslate" translate="no">VALKNET</h1>
+    <p>Anonymous post-quantum chat and private payments. No phone number, no email, no account: your identity is a key that is created and kept <b>only on this device</b>.</p>
+    <p><span class="pill">Solana devnet · test tokens only</span> <span class="pill">non-custodial</span> <span class="pill notranslate" translate="no">X25519 + ML-KEM-768</span></p>
+  </div>
+  <div class="card"><h2><span class="r">ᚠ</span> Create a new vault</h2>
+    <p class="mut">Generates a ValkNet identity (post-quantum chat + stealth receiving keys) and a Solana devnet wallet, right here in your browser.</p>
+    <button class="pri" id="bCreate">Create my vault</button>
+  </div>
+  <div class="card"><h2><span class="r">ᛟ</span> Restore / import</h2>
+    <label>Backup file contents (JSON) — or a ValkNet secret <span class="notranslate" translate="no">valk-sk:…</span></label>
+    <textarea id="impId" class="mono" placeholder='{"app":"valknet",...}  or  valk-sk:ᚠᚢᚦ…'></textarea>
+    <label>Solana wallet secret (optional): Base58 from Phantom or JSON array from solana-keygen</label>
+    <input id="impSol" class="mono" placeholder="leave empty to create a new devnet wallet" autocomplete="off">
+    <div class="row"><button id="bImport">Import</button><label class="mut" style="margin:0;text-transform:none;letter-spacing:0"><input type="file" id="impFile" accept=".json,application/json" style="width:auto"> backup file</label></div>
+    <div class="out" id="impOut"></div>
+  </div>
+</section>
+
+<!-- ═════ wallet ═════ -->
+<section class="view" id="v-wallet">
+  <div class="card"><h2><span class="r">ᚠ</span> Wallet <span class="x">Solana devnet</span></h2>
+    <div class="bal"><div><small>SOL</small><b id="balSol">—</b></div><div><small class="notranslate" translate="no">VALK</small><b id="balValk">—</b></div></div>
+    <div class="row"><button class="sm" id="bRefresh">↻ Refresh</button><button class="sm" id="bAirdrop">Airdrop 1 SOL</button><a class="mut" href="https://faucet.solana.com/" target="_blank" rel="noopener">devnet faucet ↗</a><a class="mut" id="lExplorer" target="_blank" rel="noopener">explorer ↗</a></div>
+    <div class="out" id="walOut"></div>
+  </div>
+  <div class="card"><h2><span class="r">ᚱ</span> Send</h2>
+    <div class="seg" id="sendMode"><button data-m="stealth" class="on">Stealth (private)</button><button data-m="public">Public</button></div>
+    <div id="sendStealthHint" class="note">A fresh one-time address is derived from the recipient’s contact. Observers can’t link it to their main wallet. The encrypted cheque is delivered to them through the relay.</div>
+    <label id="toLbl">Recipient contact</label>
+    <select id="toContact"></select>
+    <input id="toAddr" class="mono" placeholder="Solana address (public) or contact link / valk-stealth-pq:…" autocomplete="off" style="margin-top:6px">
+    <div class="row"><input id="amt" inputmode="decimal" placeholder="Amount" autocomplete="off"><select id="asset" style="max-width:110px"><option value="valk">VALK</option><option value="sol">SOL</option></select></div>
+    <input id="memo" placeholder="Private memo (inside the encrypted cheque, optional)" maxlength="90" style="margin-top:8px">
+    <div class="row"><button class="pri" id="bSend">Send</button></div>
+    <div class="out" id="sendOut"></div>
+  </div>
+  <div class="card"><h2><span class="r">ᚷ</span> Receive</h2>
+    <div class="seg" id="rcvMode"><button data-m="contact" class="on">Private (contact)</button><button data-m="addr">Public address</button></div>
+    <div class="flexqr" style="margin-top:10px"><div class="qr" id="rcvQr"></div><div>
+      <div class="mut" id="rcvLbl"></div>
+      <div class="box mono" id="rcvVal" style="margin-top:6px"></div>
+      <div class="row"><button class="sm" id="bRcvCopy">Copy</button><button class="sm" id="bRcvShare">Share…</button></div>
+    </div></div>
+  </div>
+</section>
+
+<!-- ═════ private inbox ═════ -->
+<section class="view" id="v-private">
+  <div class="card"><h2><span class="r">ᛉ</span> Private payments inbox <span class="x" id="scanState"></span></h2>
+    <p class="mut">Cheques for stealth payments arrive encrypted. Only your scan key can derive the one-time address and its key — on this device.</p>
+    <div class="row"><button id="bScan">Scan for incoming payments</button></div>
+    <div class="list" id="chqList" style="margin-top:10px"></div>
+    <div class="note">Claiming sweeps the one-time address into your main wallet using the “gas” SOL the sender attached. That on-chain link is visible: for full privacy, claim to a fresh wallet.</div>
+  </div>
+  <div class="card"><h2><span class="r">ᛇ</span> Paste a cheque</h2>
+    <textarea id="chqIn" class="mono" placeholder='ᛩᚹᚨᛚᚲ… sealed envelope or {"v":2,"k":"valk-stealth/2-pq",…}'></textarea>
+    <div class="row"><button id="bChqOpen">Open cheque</button></div><div class="out" id="chqOut"></div>
+  </div>
+</section>
+
+<!-- ═════ chat ═════ -->
+<section class="view" id="v-chat">
+  <div id="chatHome">
+    <div class="card"><h2><span class="r">ᚨ</span> Your contact</h2>
+      <div class="flexqr"><div class="qr" id="myQr"></div><div>
+        <div class="mut">Share this link or QR. It resolves to your public keys only (chat + private-payment keys) — never your secrets.</div>
+        <div class="box mono" id="myLink" style="margin-top:6px"></div>
+        <div class="mut" style="margin-top:6px">Fingerprint <span class="rn" id="myFp"></span></div>
+        <div class="row"><button class="sm" id="bMyCopy">Copy link</button><button class="sm" id="bMyFull">Copy full key</button><button class="sm" id="bMyShare">Share…</button></div>
+      </div></div>
+    </div>
+    <div class="card"><h2><span class="r">ᛗ</span> Add contact</h2>
+      <input id="addIn" class="mono" placeholder="Contact link, id or valk-stealth-pq:…" autocomplete="off">
+      <div class="row"><input id="addName" placeholder="Nickname (stored only on this device)" maxlength="40"><button id="bAdd">Add</button><button id="bQrScan" class="ghost" style="display:none">📷 Scan QR</button></div>
+      <video class="scan" id="qrVideo" playsinline muted></video>
+      <div class="out" id="addOut"></div>
+    </div>
+    <div class="card"><h2><span class="r">ᛚ</span> Conversations <span class="x" id="pollState"></span></h2><div class="list" id="convList"></div></div>
+  </div>
+  <div id="chatRoom" style="display:none">
+    <div class="card"><h2><button class="sm ghost" id="bBack">←</button> <span id="roomName"></span> <span class="x rn" id="roomFp"></span></h2>
+      <div class="conv" id="conv"></div>
+      <div class="row"><input id="msgIn" placeholder="Encrypted message…" autocomplete="off" maxlength="2000"><button class="pri" id="bMsg">Send</button></div>
+      <div class="row"><button class="sm" id="bPayContact">ᛉ Pay privately</button><span class="mut" id="roomState"></span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═════ keys ═════ -->
+<section class="view" id="v-keys">
+  <div class="card"><h2><span class="r">ᛟ</span> Your keys <span class="x">never leave this device</span></h2>
+    <label>Solana devnet address</label><div class="box mono" id="kAddr"></div>
+    <label>ValkNet identity <span class="notranslate" translate="no">(valk:…)</span></label><div class="box rn" id="kVid"></div>
+    <div class="row"><button class="sm" id="bReveal">Reveal secrets</button><button class="sm" id="bBackup">Download backup</button><button class="sm danger" id="bWipe">Erase from this device</button></div>
+    <div id="secrets" style="display:none">
+      <label>ValkNet secret</label><div class="box rn" id="kSk"></div>
+      <label>Solana secret key (Base58, Phantom-compatible)</label><div class="box mono" id="kSol"></div>
+    </div>
+    <div class="note">Keys are stored unencrypted in this browser’s local storage. Anyone with access to this device/browser profile can use them. Devnet only — do not import a mainnet wallet holding real funds.</div>
+  </div>
+  <div class="card"><h2><span class="r">ᛞ</span> Install &amp; about</h2>
+    <div class="row"><button id="bInstall" style="display:none">⬇ Install app</button><a href="https://valknet-playground.valknet.workers.dev/" target="_blank" rel="noopener">Protocol playground ↗</a></div>
+    <p class="mut" id="installHint">On iPhone: Share → “Add to Home Screen”. On Android/desktop Chrome: menu → “Install app”.</p>
+    <ul class="mut" style="padding-left:18px">
+      <li>Messages: sealed-sender hybrid <span class="notranslate" translate="no">X25519 + ML-KEM-768 (FIPS 203) · HKDF-SHA256 · ChaCha20-Poly1305</span>, padded to 512-byte buckets.</li>
+      <li>Relay: a <span class="notranslate" translate="no">Cloudflare</span> Durable Object that stores only rune ciphertext per 128-bit mailbox id for up to 14 days. It sees timing and IP, not content or sender. Onion routing (4 hops) is not yet used by the app.</li>
+      <li>Payments: stealth one-time addresses for <span class="notranslate" translate="no">VALK</span> (Token-2022) on <span class="notranslate" translate="no">Solana</span> devnet. The funding transaction from your wallet is public.</li>
+      <li>Alpha software, not audited. JS crypto is not constant-time.</li>
+    </ul>
+  </div>
+</section>
+</main>
+
+<nav class="tabs">
+  <button data-v="wallet"><i class="notranslate" translate="no">ᚠ</i>Wallet</button>
+  <button data-v="chat"><i class="notranslate" translate="no">ᚨ</i>Chat<span class="dot" id="dotChat"></span></button>
+  <button data-v="private"><i class="notranslate" translate="no">ᛉ</i>Private<span class="dot" id="dotPriv"></span></button>
+  <button data-v="keys"><i class="notranslate" translate="no">ᛟ</i>Keys</button>
+</nav>
+<div id="toast"></div>
+<script>/*__QR__*/</script>
+<script>/*__CORE__*/</script>
+<script>/*__UI__*/</script>
+</body>
+</html>

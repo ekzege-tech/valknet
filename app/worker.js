@@ -1,0 +1,73 @@
+// ValkNet App Worker: serves the PWA shell and a ciphertext-only relay (Durable Object per mailbox).
+// The relay never sees keys or plaintext: it stores opaque rune packets under a 128-bit mailbox id for at most 14 days.
+// tools/build-app.mjs replaces the ASSETS placeholder with the built static files.
+import { DurableObject } from 'cloudflare:workers';
+
+const ASSETS = /*__ASSETS__*/ {};
+const TTL_MS = 14 * 24 * 3600 * 1000, MAX_ITEMS = 200, MAX_BYTES = 64 * 1024, MAX_META = 16 * 1024;
+const HEX32 = /^[0-9a-f]{32}$/;
+const SEC = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'permissions-policy': 'camera=(self), microphone=(), geolocation=()' };
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'content-type' };
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...SEC, ...CORS } });
+
+export class Relay extends DurableObject {
+  async post(data) {
+    const now = Date.now(), seq = ((await this.ctx.storage.get('seq')) || 0) + 1;
+    await this.ctx.storage.put({ seq, ['m:' + String(seq).padStart(10, '0')]: { seq, ts: now, data } });
+    const all = await this.ctx.storage.list({ prefix: 'm:' }), keys = [...all.keys()], drop = [];
+    keys.forEach((k, i) => { if (keys.length - i > MAX_ITEMS || now - all.get(k).ts > TTL_MS) drop.push(k); });
+    if (drop.length) await this.ctx.storage.delete(drop);
+    return { seq, ts: now };
+  }
+  async list(after) {
+    const now = Date.now(), items = [];
+    const all = await this.ctx.storage.list({ prefix: 'm:', start: 'm:' + String(after + 1).padStart(10, '0'), limit: 100 });
+    for (const v of all.values()) if (now - v.ts <= TTL_MS) items.push(v);
+    return { items, last: (await this.ctx.storage.get('seq')) || 0 };
+  }
+  async putMeta(meta) { const old = await this.ctx.storage.get('meta'); if (!old) await this.ctx.storage.put('meta', meta); return true; }
+  async getMeta() { return (await this.ctx.storage.get('meta')) || null; }
+}
+
+async function sha16(text) { const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))); return [...h.subarray(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join(''); }
+
+async function api(req, env, u) {
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+  const p = u.pathname.split('/').filter(Boolean); // ['api', ...]
+  if (p[1] === 'health') return json({ ok: true, service: 'valknet-relay', network: 'solana-devnet', stores: 'ciphertext only' });
+  if (p[1] === 'mbox' && HEX32.test(p[2] || '') && p.length === 3) {
+    const stub = env.RELAY.get(env.RELAY.idFromName('mbox:' + p[2]));
+    if (req.method === 'GET') { const after = Math.max(0, parseInt(u.searchParams.get('after') || '0', 10) || 0); return json(await stub.list(after)); }
+    if (req.method === 'POST') {
+      const data = (await req.text()).replace(/\s+/g, '');
+      if (!data || data.length > MAX_BYTES) return json({ error: 'empty or too large' }, 413);
+      if (!data.startsWith('ᛩᚹᚨᛚᚲ') && !data.startsWith('ᚹᚨᛚᚲ')) return json({ error: 'only ValkNet rune packets are accepted' }, 400);
+      return json(await stub.post(data));
+    }
+  }
+  if (p[1] === 'dir') {
+    if (req.method === 'POST' && p.length === 2) {
+      const meta = (await req.text()).replace(/\s+/g, '');
+      if (!meta.startsWith('valk-stealth-pq:') || meta.length > MAX_META) return json({ error: 'expected a valk-stealth-pq: contact' }, 400);
+      const id = await sha16(meta); await env.RELAY.get(env.RELAY.idFromName('dir:' + id)).putMeta(meta);
+      return json({ id });
+    }
+    if (req.method === 'GET' && HEX32.test(p[2] || '')) {
+      const meta = await env.RELAY.get(env.RELAY.idFromName('dir:' + p[2])).getMeta();
+      return meta ? json({ id: p[2], meta }) : json({ error: 'not found' }, 404);
+    }
+  }
+  return json({ error: 'not found' }, 404);
+}
+
+const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+export default {
+  async fetch(req, env) {
+    const u = new URL(req.url);
+    if (u.pathname.startsWith('/api/')) { try { return await api(req, env, u); } catch (e) { return json({ error: String(e && e.message || e) }, 500); } }
+    const path = u.pathname === '/' ? '/index.html' : u.pathname, a = ASSETS[path];
+    if (!a || (req.method !== 'GET' && req.method !== 'HEAD')) return new Response('Not found', { status: 404, headers: SEC });
+    const h = { 'content-type': a.type, 'cache-control': a.cache || 'public, max-age=60', ...SEC };
+    return new Response(req.method === 'HEAD' ? null : (a.b64 ? b64(a.body) : a.body), { headers: h });
+  },
+};

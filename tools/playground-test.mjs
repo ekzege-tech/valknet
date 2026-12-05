@@ -13,7 +13,7 @@ const outSt = process.argv[3] || path.join(root, 'playground-stealth-preview.png
 const url = pathToFileURL(path.join(root, 'playground/index.html')).href;
 const port = 9444, W = 1440, H = 1500, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--no-proxy-server',
-  '--user-data-dir=/tmp/vk-pg-chrome', `--remote-debugging-port=${port}`, `--window-size=${W},${H}`, 'about:blank'], { stdio: 'ignore' });
+  `--user-data-dir=/tmp/vk-pg-chrome-${process.pid}`, `--remote-debugging-port=${port}`, `--window-size=${W},${H}`, 'about:blank'], { stdio: 'ignore' });
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 try {
   let targets; for (let i = 0; i < 50; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); if (targets.some((t) => t.type === 'page')) break; } catch { await sleep(200); } }

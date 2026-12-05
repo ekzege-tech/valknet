@@ -119,6 +119,17 @@ valknet stealth meta|create|seal|balance|fund|open|claim …   # стелс-пе
 **⚛ Post-Quantum Hybrid (`X25519 + ML-KEM-768` · FIPS 203)** — бейдж в шапке и переключатель (включён по умолчанию) во вкладках шифратора и стелс-чеков: PQ-адрес `valk-pq:…`, генерация ключей ML-KEM-768, инкапсуляция и шифрование в руны выполняются **прямо в браузере** (встроенный `src/mlkem768.js`, `node tools/build-playground.mjs`). Headless Chrome проверяет, что PQ-адрес из браузера совпадает с Node/OpenSSL байт-в-байт, а PQ-пакеты и PQ-стелс-чеки открываются в обе стороны.
 Ограничение: JS-реализация не constant-time и не аудирована — это учебный playground.
 
+## Приложение ValkNet (PWA, devnet alpha) — `app/`
+
+**Открыть:** https://valknet-app.valknet.workers.dev/ — ставится на телефон/компьютер из браузера («Установить приложение» / «На экран Домой»).
+Некастодиальное: ключи создаются и хранятся только на устройстве (localStorage), сеть — **только Solana devnet**.
+- **Кошелёк:** создание/импорт (Base58 Phantom, JSON solana-keygen, бэкап), балансы SOL/VALK, запрос devnet SOL (публичный RPC-кран devnet закрыт — ссылка на faucet.solana.com), адрес + стелс мета-адрес/QR, отправка VALK публично и **стелс-переводом** (одноразовый адрес из `valk-stealth-pq:` + «газ» для клейма), сканирование входящих стелс-чеков и клейм на свой кошелёк. Транзакции собираются и подписываются (Ed25519) в браузере.
+- **Чат:** контакт = PQ стелс мета-адрес (один и тот же для чата и платежей), ссылка `#c=<id>` + QR, сообщения — sealed-sender пакеты `X25519 + ML-KEM-768` (`ᛩᚹᚨᛚᚲ…`, padding 512 Б).
+- **Relay:** Cloudflare Worker + Durable Object, хранит **только шифртекст** рун по 128-битному id ящика (SHA-256 от ключа маршрута), TTL 14 дней; каталог контактов `/api/dir` самоудостоверяющий (id = SHA-256 мета-адреса), отправитель сверяется с ключом, которым запечатан пакет. Луковая маршрутизация в приложении пока не используется.
+- **PWA:** manifest, service worker (офлайн-оболочка), иконки Valknut, Google Translate по запросу (скрипт грузится только при выборе языка).
+
+Сборка `npm run app:build` (ядро `app/core.js` = тот же браузерный код, что в playground, ML-KEM-768 вставляется из `src/mlkem768.js`), локально `npm run app:local` (in-memory Durable Object), UI в headless Chrome `node tools/app-ui-check.mjs <url> <prefix> --mobile`, живой devnet e2e `node tools/app-devnet-e2e.mjs --payer <keypair.json> [--mint <Token-2022>]` (результаты — `app/DEVNET_E2E.md`). Тесты `test/app.test.js`: совместимость ядра с `src/*` (PQ-пакеты в обе стороны, стелс PQ/классика, ATA и подписанные транзакции байт-в-байт, Ed25519 против `node:crypto`), relay хранит только шифртекст, PWA-ассеты.
+
 ## Токен on-chain — `token/`
 - `TOKENOMICS.md` — 100 000 000 VALK, распределение, полезность, риски.
 - `create-valk-solana.sh` + `solana-spl-launch.md` — выпуск на Solana (Token-2022 + метаданные), **по умолчанию dry-run**; эмиссия уходит в Phantom, mint отключается. Стоимость ≈ 0.008–0.01 SOL.
@@ -132,7 +143,7 @@ valknet stealth meta|create|seal|balance|fund|open|claim …   # стелс-пе
 ## Продвижение — `MARKETING.md`
 План запуска без бюджета (плейграунд «зашифруй секрет рунами», площадки, метрики) и готовые посты для X/Telegram/Habr. **Ничего не публикуется автоматически.**
 
-## Тесты (`npm test`, 78)
+## Тесты (`npm test`, 87)
 `mlkem768` — SHA3/SHAKE против `node:crypto`, размеры FIPS 203 (1184/2400/1088/32), round-trip, неявный отказ `J(z‖c)`, проверки входов, **сверка с OpenSSL байт-в-байт** (KeyGen из seed, Encaps/Decaps в обе стороны, значение отказа).
 `pq` — формула комбинатора, PQ-пакеты на нативном и JS-бэкенде, кросс-бэкенд, подмена любого байта, padding, обратная совместимость v1, **PQ-лук Odin→Heimdall→Loki→Freya** (постоянный размер, слепота) и **подмена → слэшинг VALK**.
 `playground` — встроенный в HTML ML-KEM-768 совпадает с `src/mlkem768.js` и исполняется изолированно.

@@ -167,6 +167,10 @@ footer{border-top:1px solid var(--line2);margin-top:14px;padding-top:16px;line-h
 .rm-card .rm-num{font-family:var(--serif);color:var(--gold2);letter-spacing:3px;font-size:12px;opacity:.85;margin-bottom:6px}
 .rm-card h3{margin:0 0 8px;font-family:var(--serif);font-size:16px;letter-spacing:.4px;color:var(--gold2);line-height:1.35;font-weight:600}
 .rm-card p{margin:0 0 14px;color:var(--txt);font-size:13px;line-height:1.55;flex:1}
+.rm-cta{display:flex;flex-direction:column;align-items:center;gap:8px;margin:22px 0 6px;text-align:center}
+.rm-cta small{color:var(--mut);font-size:12.5px}
+.rm-cta-btn{display:inline-block;padding:12px 26px;border-radius:4px;border:1px solid var(--gold2);background:linear-gradient(180deg,#e2b95a,#a87a26);color:#140d04;font-family:var(--serif);font-weight:700;letter-spacing:2px;text-decoration:none;box-shadow:0 0 22px rgba(212,168,75,.35);transition:.25s}
+.rm-cta-btn:hover{box-shadow:0 0 34px rgba(240,201,110,.6);transform:translateY(-1px)}
 .rm-status{align-self:flex-start;font-size:10px;letter-spacing:1.6px;text-transform:uppercase;color:var(--gold);border:1px solid var(--line2);background:#160f08;padding:3px 9px;border-radius:2px;font-family:var(--serif)}
 .notranslate{unicode-bidi:isolate}
 
@@ -453,6 +457,7 @@ button:active{transform:translateY(1px)}
       <span class="rm-status" data-i="rmRelSt"></span>
     </article>
   </div>
+  <div class="rm-cta"><a class="rm-cta-btn" id="appCta" href="https://valknet-app.valknet.workers.dev/" target="_blank" rel="noopener" data-i="rmCta"></a><small data-i="rmCtaSub"></small></div>
 </section>
 
 <footer>
@@ -483,13 +488,14 @@ const T = {
     heroSub:'No phone number, no email, no account — your identity is just a key. Messages are sealed with <span class="notranslate" translate="no">X25519 + ML-KEM-768</span> and written in runes; stealth <span class="notranslate" translate="no">VALK</span> payments use one-time <span class="notranslate" translate="no">Solana</span> addresses that never reveal the recipient’s main wallet. Everything below runs locally in your browser.',
     gOdin:'Origin · Allfather’s Vault', gHeim:'Bifrost Watch · Relay I', gLoki:'Trickster’s Veil · Relay II', gFrey:'Recipient · Folkvangr', protoTag:'Research Prototype · Solana devnet',
     rmKicker:'What’s Next', rmTitle:'Ecosystem Roadmap',
-    rmLead:'What we are building on top of this research prototype — upcoming work, not live services. The goal: anonymous communication and private payments, with no accounts, phone numbers or emails.',
+    rmLead:'What we are building on top of this research prototype. The first chat + wallet app is live as a devnet alpha (test tokens only); the rest is upcoming work. The goal: anonymous communication and private payments, with no accounts, phone numbers or emails.',
     rmChatH:'<span class="notranslate" translate="no">ValkNet</span> Private Messenger (Chat App)',
     rmChatP:'Anonymous post-quantum chat: no phone number, no email, no account — just keys. End-to-end encrypted with <span class="notranslate" translate="no">X25519 + ML-KEM-768</span> and routed through the 4-hop Norse onion network (<span class="notranslate" translate="no">Odin → Heimdall → Loki → Freya</span>) with zero metadata leakage, runic wire frames and offline-first key custody.',
-    rmChatSt:'In development',
+    rmChatSt:'Devnet alpha · live',
     rmWalH:'<span class="notranslate" translate="no">ValkNet</span> Non-Custodial Wallet',
     rmWalP:'Anonymous payments built in: one-tap stealth addresses and private runic payment cheques sent directly inside chat, on native <span class="notranslate" translate="no">Solana</span> and <span class="notranslate" translate="no">VALK</span> (<span class="notranslate" translate="no">Token-2022</span>) — with hardware/local key isolation and no custodian.',
-    rmWalSt:'In design',
+    rmWalSt:'Devnet alpha · live',
+    rmCta:'ᚠ Try the app — devnet alpha', rmCtaSub:'Installable PWA: encrypted chat + stealth VALK wallet. Keys stay on your device.',
     rmRelH:'Relayer &amp; Mainnet Readiness',
     rmRelP:'Independent, incentivized relay nodes with staking and tamper slashing keep the anonymity network decentralized — followed by an external security audit and the <span class="notranslate" translate="no">Solana</span> mainnet launch.',
     rmRelSt:'Planned',

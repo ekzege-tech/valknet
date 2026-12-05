@@ -1,0 +1,18 @@
+{
+  "name": "ValkNet — Anonymous Chat & Private Payments",
+  "short_name": "ValkNet",
+  "description": "Devnet alpha: non-custodial wallet with stealth VALK payments and post-quantum end-to-end encrypted chat.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#08070a",
+  "theme_color": "#08070a",
+  "categories": ["finance", "social", "security"],
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
