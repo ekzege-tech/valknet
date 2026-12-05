@@ -1,5 +1,23 @@
 # ᚹᚨᛚᚲ ValkNet
 
+**Post-quantum private chat and stealth payments on Solana devnet.**
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
+[![Tests](https://github.com/ekzege-tech/valknet/actions/workflows/test.yml/badge.svg)](https://github.com/ekzege-tech/valknet/actions/workflows/test.yml)
+[![Telegram](https://img.shields.io/badge/Telegram-valknet-2CA5E0?logo=telegram)](https://t.me/valknet)
+
+A non-custodial browser app: hybrid **X25519 + ML-KEM-768** (NIST FIPS 203) messaging, Token-2022 stealth transfers to one-time addresses, and a self-hostable relay network. Open source, no phone number, no email, no account. **Test tokens only.**
+
+This is a public **devnet alpha** — not a mainnet product, not a token sale, and not audited.
+
+[**Open the app**](https://valknet-app.valknet.workers.dev/) · [Playground](https://valknet-playground.valknet.workers.dev/) · [Run a relay](RUN_A_RELAY.md) · [Whitepaper](WHITEPAPER.md) · [Telegram](https://t.me/valknet)
+
+<p align="center">
+  <img src="docs/readme-hero.jpg" alt="ValkNet app on Solana devnet: welcome screen, practice wallet with test VALK, and an encrypted chat" width="900">
+</p>
+
+The detailed sections below are in Russian. An English translation of the rest of this README is welcome — see [good first issues](https://github.com/ekzege-tech/valknet/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
+
 Рунически зашифрованная P2P-сеть. Снаружи любой ключ, адрес и пакет выглядит как строка рун (Старший Футарк + 8 рун англосаксонского Футорка), внутри — настоящая современная криптография. **Ноль внешних зависимостей**: только Node.js ≥ 20 (проверено на v24).
 
 **⚛ Постквантовый гибрид `X25519 + ML-KEM-768` (NIST FIPS 203)** — сообщения, 4-хоповые луковые слои и стелс-чеки VALK защищены от атак «запиши сейчас, расшифруй потом». ML-KEM-768 — нативный OpenSSL 3.5 в Node 24 и собственная чистая JS-реализация (`src/mlkem768.js`), которая работает прямо в браузере и сверена с OpenSSL байт-в-байт. Подробно: [`POST_QUANTUM.md`](POST_QUANTUM.md).
@@ -179,3 +197,7 @@ valknet stealth meta|create|seal|balance|fund|open|claim …   # стелс-пе
 4. **Telegram Mini App / Web**: клиент с ключом в браузере (WebCrypto X25519), адреса-QR, контакты по `valk:`-адресам.
 5. **Рунические контракты**: опкоды = руны Футарка, легковесная VM поверх сети.
 6. **Офлайн-доставка**: store-and-forward у ретрансляторов (шифртекст с TTL), push-уведомления.
+
+## Contributing
+
+Bug reports, technical review, and small patches are welcome. Start with issues labeled [`good first issue`](https://github.com/ekzege-tech/valknet/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22). Please read [`CONTRIBUTING.md`](CONTRIBUTING.md). Please do not open issues or PRs that are only about token price, listings, or promotion.

@@ -1,0 +1,25 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [20, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      # Ubuntu images may not ship OpenSSL 3.5, so exercise the pure-JS ML-KEM-768
+      # that the browser app uses. Locally, `npm test` also compares against OpenSSL
+      # when it is available.
+      - name: Run tests (JS ML-KEM-768)
+        run: npm test
+        env:
+          VALKNET_MLKEM: js
