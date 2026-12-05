@@ -229,7 +229,8 @@ ol.check li.next .t b{color:var(--gold2)}
   <div class="card" id="sendCard"><h2><span class="r">ᚱ</span> Send</h2>
     <div class="seg" id="sendMode"><button data-m="stealth" class="on">Private recipient</button><button data-m="confidential">Private amount</button><button data-m="public">Regular transfer</button></div>
     <div id="sendStealthHint" class="note">Private recipient: the money lands on a brand-new one-time address, so nobody watching the blockchain can tell it went to your friend. The amount and your wallet stay visible on Solana. <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>This is a “stealth” payment. Your friend’s ValkNet link contains a special key that lets you create a fresh address only they can open. It does not hide the amount.</i></span></div>
-    <div id="sendPublicHint" class="note" style="display:none">Regular: a normal Solana transfer to a wallet address. Anyone can see who paid whom and how much.</div>
+    <div id="sendPublicHint" class="note" style="display:none">Regular: a normal Solana transfer to a wallet address. Anyone can see who paid whom and how much.
+      <label style="display:flex;gap:8px;align-items:center;margin-top:8px;color:var(--fg)"><input type="checkbox" id="feeInValk" style="width:auto"> Pay the network fee in VALK (no SOL needed, about 0.05 VALK) <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>The ValkNet relay pays the SOL network fee for you and takes a small VALK fee in the same transaction. Practice network only. VALK only (not SOL).</i></span></label></div>
     <div id="sendConfHint" class="note" style="display:none">Private amount is not in the app yet. Solana’s Token-2022 Confidential Balances (which hide amounts, not addresses) are enabled on <span class="notranslate" translate="no">devnet</span> and mainnet, but generating the zero-knowledge proofs needs a large client library. Your keys never leave this device, so we will not generate those proofs on a server. Stealth payments (hidden recipient) still work below. <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>A future version will generate proofs in the app. The current VALK mint cannot add this extension; a new mint would be required. Until then, amounts stay visible on the explorer.</i></span></div>
     <div id="sendFields">
     <label id="toLbl">Who gets it?</label>
@@ -269,6 +270,23 @@ ol.check li.next .t b{color:var(--gold2)}
     <textarea id="chqIn" class="mono" placeholder='ᛩᚹᚨᛚᚲ… sealed note or {"v":2,"k":"valk-stealth/2-pq",…}'></textarea>
     <div class="row"><button id="bChqOpen">Open</button></div><div class="out" id="chqOut"></div>
   </details>
+</section>
+
+<!-- ═════ swap to VALK (devnet demo) ═════ -->
+<section class="view" id="v-swap">
+  <div class="card"><h2><span class="r">ᛋ</span> Swap to VALK <span class="x">practice network</span></h2>
+    <div class="note" id="swapLabel" style="border-left-color:var(--ember);color:var(--gold2)"><b>Test network, demo rate, not real money.</b><br><span class="notranslate" translate="no">Тестовая сеть, демо-курс, не настоящие деньги</span></div>
+    <div class="note">These are free test tokens named like USDT, BTC, ETH and XRP. They are not the real coins and have no value. The rates are made-up round numbers for the demo, not market prices. Nothing here can be bought or sold for real money.</div>
+    <div id="swapBals" class="mut" style="margin-top:10px"></div>
+    <label style="margin-top:10px">You pay</label>
+    <div class="row"><input id="swAmt" inputmode="decimal" placeholder="Amount" autocomplete="off"><select id="swSym" style="max-width:120px"></select></div>
+    <div class="note" id="swQuote">Enter an amount to see how much VALK you get.</div>
+    <div class="row"><button class="pri" id="bSwap">Swap to VALK</button><button class="sm" id="bSwapClaim">Get free test tokens</button><button class="sm ghost" id="bSwapMax" type="button">Max</button></div>
+    <div class="out" id="swapOut"></div>
+    <details class="adv"><summary>How this works</summary>
+      <div class="note">You send the test token to the ValkNet test treasury and receive VALK back in the same transaction, so either both happen or neither. The network fee is covered for you. Limits per day keep the free tap fair. On a future mainnet this same screen would route through a swap aggregator (Jupiter) for real tokens such as USDC or USDT and wrapped BTC or ETH. XRP has no native Solana version, so it would not be offered.</div>
+    </details>
+  </div>
 </section>
 
 <!-- ═════ chat ═════ -->
@@ -355,6 +373,7 @@ ol.check li.next .t b{color:var(--gold2)}
 <nav class="tabs">
   <button data-v="wallet"><i class="notranslate" translate="no">ᚠ</i>Wallet</button>
   <button data-v="chat"><i class="notranslate" translate="no">ᚨ</i>Chat<span class="dot" id="dotChat"></span></button>
+  <button data-v="swap"><i class="notranslate" translate="no">ᛋ</i>Swap</button>
   <button data-v="private"><i class="notranslate" translate="no">ᛉ</i>Inbox<span class="dot" id="dotPriv"></span></button>
   <button data-v="keys"><i class="notranslate" translate="no">ᛟ</i>Backup<span class="dot" id="dotKeys"></span></button>
 </nav>

@@ -1057,6 +1057,184 @@ async function requestSponsored(kp) {
   return { signature, amount, drip, sponsored: true, balanceBefore: mine0 };
 }
 
+// ── Swap to VALK + pay network fees in VALK (devnet demo; mainnet = config change) ──
+// Everything about the swap lives in SWAP_CONFIG. `active` picks the network: 'devnet' settles with a treasury + test tokens (no value),
+// 'mainnet' would route through the Jupiter aggregator (quote + swap) against a real VALK/USDC or VALK/SOL pool. XRP has no native Solana token → not offered.
+const SWAP_CONFIG = {
+  active: 'devnet',
+  label: 'Test network, demo rate, not real money · Тестовая сеть, демо-курс, не настоящие деньги',
+  limits: { maxOutValk: 1000, perAddressSwapsDay: 5, perAddressValkDay: 2000, dailyValkBudget: 20000, claimsDay: 60, claimPerAddressDay: 1, ipOpsDay: 20 },
+  // Fee payer in VALK: the relay pays SOL; the user pays this much VALK (base units, 9 dec) to the treasury inside the same transaction.
+  fee: { valk: 50000000n, valkWithNewAccount: 250000000n, maxTransfers: 2, perAddressDay: 20, dailyTotal: 300, dailyNewAccounts: 40, maxMessageBytes: 1232 },
+  networks: {
+    devnet: {
+      provider: 'treasury', cluster: 'devnet', valkMint: VALK_MINT,
+      // `rate` = VALK per 1 whole token — arbitrary round demo numbers, NOT market prices. `claim` = free test tokens per address per day.
+      tokens: {
+        tUSDT: { mint: '88kiNoZ6Radn1Txw9ovvwywExRGcjfQ25CYHdunr96Bf', decimals: 6, name: 'Test USDT', rate: 10n, claim: '100' },
+        tBTC: { mint: '5FKfuhhikqi8ZzsJQ3QJZptRen3GLCL34ihbWsGsWG9k', decimals: 8, name: 'Test BTC', rate: 2000n, claim: '0.1' },
+        tETH: { mint: '5B2NtcpUGKadQcepkB5XEWJ3sQL9ycZmbzoHZbwo2Ggu', decimals: 8, name: 'Test ETH', rate: 200n, claim: '1' },
+        tXRP: { mint: 'J3Wj2eYfhab9amsqDdQvKko32hjTa4AT6gRu5Y1kqMqP', decimals: 6, name: 'Test XRP', rate: 5n, claim: '100' },
+      },
+    },
+    mainnet: {
+      provider: 'jupiter', cluster: 'mainnet-beta', valkMint: '', // set when VALK exists on mainnet
+      jupiter: { api: 'https://lite-api.jup.ag/swap/v1', slippageBps: 50 }, rpc: 'https://api.mainnet-beta.solana.com',
+      // Reference mainnet mints (verify before shipping). Real tokens only; no XRP.
+      tokens: {
+        USDC: { mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', decimals: 6, name: 'USDC' },
+        USDT: { mint: 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', decimals: 6, name: 'USDT' },
+        wBTC: { mint: '3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh', decimals: 8, name: 'Wrapped BTC (Wormhole)' },
+        wETH: { mint: '7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs', decimals: 8, name: 'Wrapped ETH (Wormhole)' },
+      },
+    },
+  },
+};
+const swapNet = () => SWAP_CONFIG.networks[SWAP_CONFIG.active];
+const swapTokenOf = (sym) => { const t = Object.prototype.hasOwnProperty.call(swapNet().tokens, sym) ? swapNet().tokens[sym] : null; if (!t) throw new Error('unknown token ' + sym); return t; };
+/** VALK out (base units, 9 dec) for `amountIn` base units of a demo-rate test token. Rounds down; refuses dust and oversized swaps. */
+function swapQuote(sym, amountIn) {
+  const t = swapTokenOf(sym); if (swapNet().provider !== 'treasury') throw new Error('demo quote is devnet-only');
+  const a = BigInt(amountIn); if (a <= 0n) throw new Error('amount must be positive');
+  const out = a * t.rate * 10n ** BigInt(VALK_DECIMALS) / 10n ** BigInt(t.decimals);
+  if (out <= 0n) throw new Error('amount too small');
+  if (out > BigInt(SWAP_CONFIG.limits.maxOutValk) * 10n ** 9n) throw new Error(`swap too large (max ${SWAP_CONFIG.limits.maxOutValk} VALK per swap)`);
+  return { out, rate: t.rate, decimals: t.decimals };
+}
+const claimBase = (sym) => { const t = swapTokenOf(sym); return BigInt(toBase(t.claim, t.decimals)); };
+/** Strict parse of a /api/swap request body (also used by the Worker). */
+function parseSwapRequest(b) {
+  b = b || {}; const action = b.action;
+  if (action !== 'claim' && action !== 'swap') throw new Error('unknown action');
+  if (!isSolAddr(String(b.address || ''))) throw new Error('invalid Solana address');
+  if (!isSolAddr(String(b.blockhash || ''))) throw new Error('invalid blockhash');
+  swapTokenOf(String(b.symbol));
+  const r = { action, address: b.address, symbol: b.symbol, blockhash: b.blockhash };
+  if (action === 'swap') { if (!/^\d{1,20}$/.test(String(b.amount))) throw new Error('invalid amount'); r.amountIn = BigInt(b.amount); r.out = swapQuote(b.symbol, r.amountIn).out; }
+  return r;
+}
+const faucetValkAta = (faucet) => ataOf(faucet, VALK_MINT);
+function claimIxs(user, faucet, sym) {
+  const t = swapTokenOf(sym), mine = ataOf(user, t.mint);
+  return [IX.createAtaIdempotent(faucet, mine, user, t.mint), IX.transferChecked(ataOf(faucet, t.mint), t.mint, mine, faucet, claimBase(sym), t.decimals)];
+}
+/** Atomic devnet swap: user sends test tokens to the treasury (user signs), treasury sends VALK back (faucet signs). Fee payer = faucet. */
+function swapIxs(user, faucet, sym, amountIn) {
+  const t = swapTokenOf(sym), { out } = swapQuote(sym, amountIn), mine = ataOf(user, VALK_MINT);
+  return [IX.createAtaIdempotent(faucet, mine, user, VALK_MINT),
+    IX.transferChecked(ataOf(user, t.mint), t.mint, ataOf(faucet, t.mint), user, BigInt(amountIn), t.decimals),
+    IX.transferChecked(ataOf(faucet, VALK_MINT), VALK_MINT, mine, faucet, out, VALK_DECIMALS)];
+}
+const swapRequestMessage = (r, faucet) => compileMessage(faucet, r.action === 'claim' ? claimIxs(r.address, faucet, r.symbol) : swapIxs(r.address, faucet, r.symbol, r.amountIn), r.blockhash);
+
+// ── Pay network fees in VALK: the relay is fee payer, the user's own transfers + a VALK fee to the treasury ride in one transaction ──
+function decodeLegacyMessage(msg) {
+  let p = 0; const need = (n) => { if (p + n > msg.length) throw new Error('truncated message'); };
+  const sv = () => { let n = 0, s = 0; for (;;) { need(1); const b = msg[p++]; n |= (b & 0x7f) << s; if (!(b & 0x80)) return n; s += 7; if (s > 14) throw new Error('bad length'); } };
+  need(3); if (msg[0] & 0x80) throw new Error('versioned transactions are not accepted'); const h = { sigs: msg[0], roSigned: msg[1], roUnsigned: msg[2] }; p = 3;
+  const nk = sv(); if (nk > 32) throw new Error('too many accounts'); const keys = []; for (let i = 0; i < nk; i++) { need(32); keys.push(b58enc(msg.subarray(p, p + 32))); p += 32; }
+  need(32); const blockhash = b58enc(msg.subarray(p, p + 32)); p += 32; const ni = sv(); if (ni > 8) throw new Error('too many instructions'); const ixs = [];
+  for (let i = 0; i < ni; i++) { need(1); const pi = msg[p++], na = sv(); need(na); const acc = Array.from(msg.subarray(p, p + na)); p += na; const dl = sv(); need(dl); const data = msg.slice(p, p + dl); p += dl; ixs.push({ pi, acc, data }); }
+  if (p !== msg.length) throw new Error('trailing bytes'); return { h, keys, blockhash, ixs };
+}
+/** Server-side gate for the VALK fee-payer relay. The faucet signs only if the message is: fee payer = faucet, one extra signer (the user), only VALK
+ *  transferChecked from the user's own token account (authority = user) + at most one create-ATA paid by the faucet, and one transfer of ≥ the fee to the treasury.
+ *  The faucet's own key can never be a source, authority, or recipient-owner of a transfer, so the fee payer cannot be drained beyond network fees. */
+function verifyFeePayerMessage(msg, faucet) {
+  const F = SWAP_CONFIG.fee; if (msg.length > F.maxMessageBytes) throw new Error('message too large');
+  const d = decodeLegacyMessage(msg), K = d.keys, treasury = faucetValkAta(faucet);
+  if (d.h.sigs !== 2 || K[0] !== faucet || K.length < 4) throw new Error('fee payer must be the relay and there must be exactly one user signer');
+  const user = K[1]; if (user === faucet || !isSolAddr(user)) throw new Error('bad user signer');
+  if (K.filter((k) => k === faucet).length !== 1 || new Set(K).size !== K.length) throw new Error('duplicate accounts');
+  const userAta = ataOf(user, VALK_MINT);
+  let transfers = 0, creates = 0, fee = 0n; const dsts = [];
+  for (const ix of d.ixs) {
+    const prog = K[ix.pi], a = ix.acc.map((i) => { if (i >= K.length) throw new Error('bad account index'); return K[i]; });
+    if (prog === TOKEN22 && ix.data.length === 10 && ix.data[0] === 12) {
+      if (a.length !== 4 || a[1] !== VALK_MINT || a[0] !== userAta || a[3] !== user || ix.data[9] !== VALK_DECIMALS) throw new Error('only VALK transfers from your own account are allowed');
+      if (a[2] === userAta) throw new Error('transfer to self');
+      const amt = new DataView(ix.data.buffer, ix.data.byteOffset + 1, 8).getBigUint64(0, true); if (amt <= 0n) throw new Error('zero transfer');
+      transfers++; if (a[2] === treasury) fee += amt; else dsts.push(a[2]);
+    } else if (prog === ATA_PROGRAM && ix.data.length === 1 && ix.data[0] === 1) {
+      if (a.length !== 6 || a[0] !== faucet || a[3] !== VALK_MINT || a[5] !== TOKEN22 || a[4] !== SYSTEM_PROGRAM || a[1] !== ataOf(a[2], VALK_MINT) || a[2] === faucet) throw new Error('only one VALK token-account creation is allowed');
+      creates++;
+    } else throw new Error('instruction not allowed');
+  }
+  if (transfers < 2 || transfers > F.maxTransfers + 1 || creates > 1) throw new Error('unexpected instruction set');
+  const need = creates ? F.valkWithNewAccount : F.valk; if (fee < need) throw new Error(`fee too low (need ${fromBase(need)} VALK)`);
+  if (dsts.length < 1) throw new Error('no payment instruction');
+  for (let i = 0; i < K.length; i++) if (K[i] === faucet && i !== 0) throw new Error('relay key reused');
+  return { user, fee, creates, transfers };
+}
+/** User-side: build a regular VALK transfer paid for in VALK. Returns the message the relay is asked to co-sign. */
+function feePayerPayIxs(user, faucet, to, amountBase, dstExists) {
+  const F = SWAP_CONFIG.fee, dst = ataOf(to, VALK_MINT), mine = ataOf(user, VALK_MINT), ixs = [];
+  if (!dstExists) ixs.push(IX.createAtaIdempotent(faucet, dst, to, VALK_MINT));
+  ixs.push(IX.transferChecked(mine, VALK_MINT, dst, user, BigInt(amountBase), VALK_DECIMALS));
+  ixs.push(IX.transferChecked(mine, VALK_MINT, faucetValkAta(faucet), user, dstExists ? F.valk : F.valkWithNewAccount, VALK_DECIMALS));
+  return ixs;
+}
+async function accountExists(address) { const r = await rpc('getAccountInfo', [address, { encoding: 'base64', commitment: 'confirmed' }]); return !!(r && r.value); }
+/** Send VALK paying the network fee in VALK (user needs 0 SOL). */
+async function sendValkFeeInValk(kp, to, amountBase) {
+  if (!isSolAddr(to)) throw new Error('address');
+  const info = await relayJson('/api/feepay'); if (!isSolAddr(info.address)) throw new Error('unexpected relay response');
+  const [exists, mine, pool] = await Promise.all([accountExists(ataOf(to, VALK_MINT)), getBalances(kp.address, VALK_MINT), getBalances(info.address, VALK_MINT)]);
+  if (pool.lamports < FAUCET_MIN_SOL) throw codeErr('SPONSOR_OUT', 'The fee relay has no SOL left for now. Try again later.');
+  const fee = exists ? SWAP_CONFIG.fee.valk : SWAP_CONFIG.fee.valkWithNewAccount;
+  if (mine.valk < BigInt(amountBase) + fee) throw new Error(`Not enough VALK: you need the amount plus a ${fromBase(fee)} VALK network fee.`);
+  const { value } = await rpc('getLatestBlockhash', [{ commitment: 'confirmed' }]);
+  const { message, signerKeys } = compileMessage(info.address, feePayerPayIxs(kp.address, info.address, to, amountBase, exists), value.blockhash);
+  if (signerKeys.length !== 2 || signerKeys[0] !== info.address || signerKeys[1] !== kp.address) throw new Error('unexpected signers');
+  const j = await relayJson('/api/feepay', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message: b64std(message) }) });
+  const mySig = kp.sign(message), raw = cat(cu16(2), b58dec(j.signature), mySig, message);
+  await rpc('sendTransaction', [b64std(raw), { encoding: 'base64', preflightCommitment: 'confirmed' }]);
+  const signature = j.signature; await confirmSig(signature); return { signature, fee }; // a tx id is its first signature = the fee payer's (relay's)
+}
+
+// ── Swap client: provider chosen by SWAP_CONFIG (devnet treasury demo | Jupiter on mainnet) ──
+async function swapInfo() { return relayJson('/api/swap'); }
+async function swapRequest(kp, action, symbol, amountIn) {
+  const info = await swapInfo(); if (!isSolAddr(info.address)) throw new Error('unexpected swap response');
+  const sym = swapTokenOf(symbol); const [pool, valkPool, mine] = await Promise.all([getBalances(info.address, VALK_MINT), getBalances(info.address, sym.mint), getBalances(kp.address, sym.mint)]);
+  if (pool.lamports < FAUCET_MIN_SOL) throw codeErr('SPONSOR_OUT', 'Free fee sponsoring is used up for now. Try again later.');
+  const need = action === 'claim' ? claimBase(symbol) : swapQuote(symbol, amountIn).out;
+  if (action === 'claim' && valkPool.valk < need) throw codeErr('EMPTY', 'The test-token tap is empty right now. Please try again later.');
+  if (action === 'swap') { if (pool.valk < need) throw codeErr('EMPTY', 'The VALK pool is empty right now. Please try again later.'); if (mine.valk < BigInt(amountIn)) throw new Error(`You don’t have enough ${symbol}. Get free ${symbol} first.`); }
+  const { value } = await rpc('getLatestBlockhash', [{ commitment: 'confirmed' }]);
+  const req = { action, address: kp.address, symbol, blockhash: value.blockhash, ...(action === 'swap' ? { amount: String(amountIn) } : {}) };
+  const j = await relayJson('/api/swap', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(req) });
+  if (j.faucet !== info.address || j.blockhash !== value.blockhash) throw new Error('unexpected swap response');
+  const { message, signerKeys } = swapRequestMessage({ ...req, ...(action === 'swap' ? { amountIn: BigInt(amountIn) } : {}) }, info.address);
+  const fsig = b58dec(j.signature);
+  let raw, signature;
+  if (action === 'claim') { if (signerKeys.length !== 1) throw new Error('unexpected signers'); raw = cat(cu16(1), fsig, message); signature = b58enc(fsig); }
+  else { if (signerKeys.length !== 2 || signerKeys[0] !== info.address || signerKeys[1] !== kp.address) throw new Error('unexpected signers'); const ms = kp.sign(message); raw = cat(cu16(2), fsig, ms, message); signature = b58enc(fsig); }
+  await rpc('sendTransaction', [b64std(raw), { encoding: 'base64', preflightCommitment: 'confirmed' }]);
+  await confirmSig(signature); return { signature, amount: need };
+}
+const requestTestToken = (kp, symbol) => swapRequest(kp, 'claim', symbol);
+/** Sign a serialized Solana transaction (legacy or v0) returned by an aggregator such as Jupiter: puts our signature in our slot. */
+function signSerializedTx(b64, kp) {
+  const raw = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); let p = 0; const sv = () => { let n = 0, s = 0; for (;;) { const b = raw[p++]; n |= (b & 0x7f) << s; if (!(b & 0x80)) return n; s += 7; } };
+  const ns = sv(), sigAt = p; p += 64 * ns; const msg = raw.slice(p); let q = msg[0] & 0x80 ? 1 : 0; const req = msg[q]; q += 3; let n = 0, s = 0; for (;;) { const b = msg[q++]; n |= (b & 0x7f) << s; if (!(b & 0x80)) break; s += 7; }
+  let idx = -1; for (let i = 0; i < Math.min(req, n); i++) if (b58enc(msg.subarray(q + 32 * i, q + 32 * i + 32)) === kp.address) idx = i;
+  if (idx < 0 || ns !== req) throw new Error('transaction does not need our signature');
+  const out = raw.slice(); out.set(kp.sign(msg), sigAt + 64 * idx); return out;
+}
+/** Mainnet path: Jupiter quote → swap transaction → user signs → send. Disabled until SWAP_CONFIG.active = 'mainnet' and networks.mainnet.valkMint is set. */
+async function jupiterSwap(kp, symbol, amountIn) {
+  const net = swapNet(); if (net.provider !== 'jupiter' || !net.valkMint) throw new Error('Mainnet swaps are not enabled yet (devnet demo only).');
+  const t = swapTokenOf(symbol), J = net.jupiter, get = async (u, init) => { const r = await APP.fetch(u, init); if (!r.ok) throw new Error('Jupiter HTTP ' + r.status); return r.json(); };
+  const quote = await get(`${J.api}/quote?inputMint=${t.mint}&outputMint=${net.valkMint}&amount=${BigInt(amountIn)}&slippageBps=${J.slippageBps}`);
+  const sw = await get(`${J.api}/swap`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ quoteResponse: quote, userPublicKey: kp.address, wrapAndUnwrapSol: true }) });
+  const raw = signSerializedTx(sw.swapTransaction, kp);
+  const sig = await APP.fetch(net.rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'sendTransaction', params: [b64std(raw), { encoding: 'base64', skipPreflight: false }] }) }).then((r) => r.json());
+  if (sig.error) throw new Error(sig.error.message); return { signature: sig.result, amount: BigInt(quote.outAmount) };
+}
+/** One entry point for the UI: devnet demo treasury today, Jupiter on mainnet later. */
+function swapToValk(kp, symbol, amountIn) { return swapNet().provider === 'jupiter' ? jupiterSwap(kp, symbol, amountIn) : swapRequest(kp, 'swap', symbol, amountIn); }
+
 // ── Share links: #c=<contact id>&n=<name> (invite), #pay=<contact id>&a=<amount>&m=<memo>&n=<name> (payment request) ──
 const cleanText = (x, n) => String(x || '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, n);
 function parseLink(hash) {
@@ -1080,5 +1258,6 @@ if (typeof globalThis !== 'undefined') globalThis.VALK = {
   rpc, getBalances, confirmSig, sendIxs, airdrop, sendSol, sendValkPublic, stealthFundIxs, stealthSend, stealthOpenNote, stealthClaim, explorerTx, explorerAddr,
   requestFaucet, requestSponsored, sponsoredFaucetIxs, FAUCET_DRIP, FAUCET_MIN_SOL, parseLink, makeLink, parseScannedText, mailboxOf, contactIdOf, parseContact, myContact, sealEnvelope, openEnvelope, verifySender, relayPost, relayFetch, dirPut, dirGet, sendEnvelope,
   clampRelayExp, purgeExpiredMsgs, CHAT_TTL, RELAY_MAX_TTL_MS, edVerify, edDecode, REGISTRY_PUB, REGISTRY_URLS, normRelayUrl, relayKey, relayPool, pickRelays, relayPostAt, relayPostMulti, relayFetchMulti, packetHash,
+  SWAP_CONFIG, swapNet, swapTokenOf, swapQuote, claimBase, parseSwapRequest, swapRequestMessage, claimIxs, swapIxs, faucetValkAta, decodeLegacyMessage, verifyFeePayerMessage, feePayerPayIxs, sendValkFeeInValk, swapInfo, requestTestToken, swapToValk, signSerializedTx, accountExists,
   receiptKey, makeReceipt, verifyReceipt, receiptMessage, epochOf, EPOCH_MS, sendReceipts, verifyRegistry, loadRegistry, relayCheck, dirPutAll, dirGetAny, unhex, VALK_MINT, TOKEN22, DEVNET_RPC, GAS_LAMPORTS, META_PQ, PQ_MAGIC,
 };

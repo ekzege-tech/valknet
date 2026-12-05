@@ -65,3 +65,11 @@ Faucet address `CkRJovMNvH1YE9JDQNTFrzvoc5gHy4q8gCLwSoyR7Yxe` (key = Worker secr
 - Friend opens `#c=<id>&n=Odin` with no vault → "Join ValkNet": vault + 100 VALK (0 SOL start) + chat opened; message sent and received by the inviter.
 - `#pay=<id>&a=2.5&m=…` shows "Odin asks for 2.5 VALK" and prefills the send form. JS errors: none.
 - Sponsor budget: ≈0.0081 SOL per claim (ATA rent + drip + fee). Faucet had 0.22 SOL → ~25 claims; capped at 25 sponsored claims/day.
+
+## Swap to VALK + network fee in VALK (Dec 6, 2026, live, `node tools/swap-live-e2e.mjs --symbol tXRP`)
+Fresh wallet with **0 SOL** → free tXRP → free test VALK → swap 50 tXRP → 250 VALK (demo rate 1 tXRP = 5 VALK) → send 1 VALK paying the fee in VALK. All devnet, test tokens with no value.
+Test mints (Token-2022, metadata, mint authority = project devnet payer): tUSDT `88kiNoZ6Radn1Txw9ovvwywExRGcjfQ25CYHdunr96Bf`, tBTC `5FKfuhhikqi8ZzsJQ3QJZptRen3GLCL34ihbWsGsWG9k`, tETH `5B2NtcpUGKadQcepkB5XEWJ3sQL9ycZmbzoHZbwo2Ggu`, tXRP `J3Wj2eYfhab9amsqDdQvKko32hjTa4AT6gRu5Y1kqMqP`.
+- claim tXRP: 3LZMg6q5E1aLiKL7JPvmpTZ13tNZMvkG5LHzTfX2UqFtKLSAYzjhsjKkbwmfcLKJ7bLZi29SjFUHGoekdrFte6V6
+- swap 50 tXRP → 250 VALK: 2ChXZN4cQA7DqkJNMZDPAmqkeGZ1vZDBz6HdGsjXJpUmY4HdSYECrXHDVohn2K9XDFsqpygT2fFLk6VvczqTrNcQ
+- send paying fee in VALK (0.25 VALK, new recipient account): BDdvF7agGuBFn53EgtBXLs4P1G7jeRZxwaBZ8z3bVWEBUTjLoGEwK6wt6ngGWBWbBhvVbt561h9jurdUAWYRQAx
+Earlier run (tUSDT): swap 5 tUSDT → 50 VALK 2KJENgFJY3cBs8myKYCRBPMZysPHZG4B88VRxESYPd1Ymcq2S3M8eb1bWR7uNCazt3PFKS4bCvHhc4baN9UUhq9Z.

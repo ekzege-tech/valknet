@@ -19,7 +19,7 @@ const txLink = (sig) => `<a href="${V.explorerTx(sig)}" target="_blank" rel="noo
 const Q = (t) => `<span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>${esc(t)}</i></span>`;
 const errMsg = (e) => { const m = String(e && e.message || e);
   if (/faucet is closed|410/i.test(m)) return 'The public SOL tap is closed. Your address was copied — paste it at faucet.solana.com.';
-  if (/Not enough|24 h|limit reached|empty right now|used up/i.test(m)) return m;
+  if (/Not enough|24 h|limit reached|empty right now|used up|already claimed|budget|daily|too large|too small|rejected|Mainnet|don’t have enough/i.test(m)) return m;
   if (/429/.test(m)) return 'The network is busy right now. Please try again in a minute.';
   if (/insufficient|lamports|custom program error: 0x1\b|InvalidAccountForFee|AccountNotFound/i.test(m)) return 'Not enough balance for this transfer plus the small network fee. Tap “Get free test tokens” first.';
   if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'No connection. Check your internet and try again.';
@@ -98,7 +98,7 @@ function show(v) {
   document.querySelectorAll('nav.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
   if (v === 'chat') $('dotChat').style.display = 'none';
   document.querySelector('nav.tabs').style.display = S ? '' : 'none';
-  if (v === 'wallet') renderWallet(); if (v === 'chat') renderChat(); if (v === 'private') renderCheques(); if (v === 'keys') renderKeys();
+  if (v === 'wallet') renderWallet(); if (v === 'swap') renderSwap(); if (v === 'chat') renderChat(); if (v === 'private') renderCheques(); if (v === 'keys') renderKeys();
   window.scrollTo(0, 0);
 }
 document.querySelectorAll('nav.tabs button').forEach((b) => b.onclick = () => { if (b.dataset.v !== 'chat') room = null; show(b.dataset.v); });
@@ -202,6 +202,34 @@ async function getTokens(btn, out, quiet) {
 }
 $('bFaucet').onclick = () => getTokens($('bFaucet'), $('walOut')).catch(() => {});
 
+// ── Swap to VALK (devnet demo) ──
+const swTokens = () => V.swapNet().tokens;
+function swQuoteText() {
+  const sym = $('swSym').value, t = swTokens()[sym]; if (!t) return;
+  try { const a = $('swAmt').value.trim(); if (!a) { $('swQuote').textContent = `Demo rate: 1 ${sym} = ${t.rate} VALK (made-up number, not a market price).`; return; }
+    const q = V.swapQuote(sym, V.toBase(a, t.decimals)); $('swQuote').textContent = `You get about ${fmt(q.out)} VALK at the demo rate 1 ${sym} = ${t.rate} VALK (made-up number, not a market price).`; }
+  catch (e) { $('swQuote').textContent = /too large/.test(e.message) ? e.message : /amount/.test(e.message) ? 'Enter a valid amount, like 5 or 2.5' : e.message; }
+}
+async function renderSwap() {
+  const sel = $('swSym'); if (!sel.options.length) Object.entries(swTokens()).forEach(([s, t]) => { const o = document.createElement('option'); o.value = s; o.textContent = s; o.title = t.name; sel.appendChild(o); });
+  swQuoteText();
+  try { const rows = await Promise.all(Object.entries(swTokens()).map(async ([s, t]) => { const b = await V.getBalances(KP.address, t.mint); return `${s}: <b>${esc(fmt(b.valk, t.decimals))}</b>`; }));
+    const v = await V.getBalances(KP.address); $('swapBals').innerHTML = `VALK: <b>${esc(fmt(v.valk))}</b> · ` + rows.join(' · '); } catch (_) {}
+}
+$('swSym').onchange = swQuoteText; $('swAmt').oninput = swQuoteText;
+$('bSwapMax').onclick = async () => { const sym = $('swSym').value, t = swTokens()[sym]; try { const b = await V.getBalances(KP.address, t.mint); $('swAmt').value = V.fromBase(b.valk.toString(), t.decimals); swQuoteText(); } catch (_) {} };
+async function swapAction(kind) {
+  const out = $('swapOut'); if (busy) return; busy = true; $('bSwap').disabled = $('bSwapClaim').disabled = true;
+  try {
+    const sym = $('swSym').value, t = swTokens()[sym];
+    if (kind === 'claim') { set(out, spin(`Getting free test ${sym}… (about 10 seconds)`), 'mut'); const r = await V.requestTestToken(KP, sym); set(out, `✔ You received ${esc(fmt(r.amount, t.decimals))} free test ${esc(sym)}. ${txLink(r.signature)}`, 'ok'); }
+    else { const a = V.toBase($('swAmt').value.trim(), t.decimals); set(out, spin('Swapping… (about 10 seconds)'), 'mut'); const r = await V.swapToValk(KP, sym, a); set(out, `✔ Swapped ${esc($('swAmt').value.trim())} ${esc(sym)} for ${esc(fmt(r.amount))} test VALK (demo rate, not real money). ${txLink(r.signature)}`, 'ok'); $('swAmt').value = ''; }
+    renderSwap(); refreshBal();
+  } catch (er) { set(out, esc(/amount/.test(er.message) && !/Not enough|enough/.test(er.message) ? 'Enter a valid amount, like 5 or 2.5' : errMsg(er)), 'bad'); }
+  busy = false; $('bSwap').disabled = $('bSwapClaim').disabled = false;
+}
+$('bSwap').onclick = () => swapAction('swap'); $('bSwapClaim').onclick = () => swapAction('claim');
+
 async function resolveContact(input) {
   const s = String(input || '').trim(); if (!s) throw new Error('Choose a friend or paste their ValkNet link');
   if (s.startsWith('valk-stealth-pq:')) return V.parseContact(s);
@@ -231,8 +259,11 @@ $('bSend').onclick = async (e) => {
     if (sendMode === 'public') {
       const to = $('toAddr').value.trim(); if (!V.isSolAddr(to)) throw new Error('Paste a valid Solana wallet address');
       set(out, spin('Sending…'), 'mut');
-      const sig = $('asset').value === 'sol' ? await V.sendSol(KP, to, amt) : await V.sendValkPublic(KP, to, amt);
-      mark('pay'); set(out, `✔ Sent ${esc($('amt').value)} ${$('asset').value.toUpperCase()}. ${txLink(sig)}`, 'ok');
+      const viaValk = $('feeInValk').checked && $('asset').value === 'valk';
+      let fee = ''; let sig;
+      if (viaValk) { const r = await V.sendValkFeeInValk(KP, to, amt); sig = r.signature; fee = ` (network fee ${fmt(r.fee)} VALK)`; }
+      else sig = $('asset').value === 'sol' ? await V.sendSol(KP, to, amt) : await V.sendValkPublic(KP, to, amt);
+      mark('pay'); set(out, `✔ Sent ${esc($('amt').value)} ${$('asset').value.toUpperCase()}${esc(fee)}. ${txLink(sig)}`, 'ok');
     } else { const c = await resolveContact($('toAddr').value.trim() || $('toContact').value); await doSend(c, amt, $('memo').value.trim(), out); }
     $('amt').value = ''; $('memo').value = ''; if (pending && pending.type === 'pay') { pending = null; renderPayReq(); } refreshBal();
   } catch (er) { set(out, esc(errMsg(er)), 'bad'); }
