@@ -121,6 +121,8 @@ valknet stealth meta|create|seal|balance|fund|open|claim …   # стелс-пе
 
 ## Приложение ValkNet (PWA, devnet alpha) — `app/`
 
+**UX v2 (Dec 5).** First-run "How it works" (4 steps) and a progress checklist; plain-English labels with "?" tips (auto-translate friendly); empty states; "Try it on myself" (private payment + chat to self) so a solo newcomer can see everything work. New: **free test tokens with no SOL needed** (the faucet is fee payer and pays ATA rent, plus a ~0.0055 SOL drip; client rebuilds and checks the message before submit; capped 25 sponsored claims/day, falls back to the user-pays path); **invite links** `#c=<id>&n=<name>` (one tap: vault + tokens + chat opened); **payment-request links** `#pay=<id>&a=<amount>&m=<memo>&n=<name>` (prefills the private send form). Live e2e: `node tools/app-ux-e2e.mjs` (results in `app/DEVNET_E2E.md`).
+
 **Открыть:** https://valknet-app.valknet.workers.dev/ — ставится на телефон/компьютер из браузера («Установить приложение» / «На экран Домой»).
 Некастодиальное: ключи создаются и хранятся только на устройстве (localStorage), сеть — **только Solana devnet**.
 - **Кошелёк:** создание/импорт (Base58 Phantom, JSON solana-keygen, бэкап), балансы SOL/VALK, запрос devnet SOL (публичный RPC-кран devnet закрыт — ссылка на faucet.solana.com), адрес + стелс мета-адрес/QR, отправка VALK публично и **стелс-переводом** (одноразовый адрес из `valk-stealth-pq:` + «газ» для клейма), сканирование входящих стелс-чеков и клейм на свой кошелёк. Транзакции собираются и подписываются (Ed25519) в браузере.
@@ -143,7 +145,7 @@ valknet stealth meta|create|seal|balance|fund|open|claim …   # стелс-пе
 ## Продвижение — `MARKETING.md`
 План запуска без бюджета (плейграунд «зашифруй секрет рунами», площадки, метрики) и готовые посты для X/Telegram/Habr. **Ничего не публикуется автоматически.**
 
-## Тесты (`npm test`, 88)
+## Тесты (`npm test`, 91)
 `mlkem768` — SHA3/SHAKE против `node:crypto`, размеры FIPS 203 (1184/2400/1088/32), round-trip, неявный отказ `J(z‖c)`, проверки входов, **сверка с OpenSSL байт-в-байт** (KeyGen из seed, Encaps/Decaps в обе стороны, значение отказа).
 `pq` — формула комбинатора, PQ-пакеты на нативном и JS-бэкенде, кросс-бэкенд, подмена любого байта, padding, обратная совместимость v1, **PQ-лук Odin→Heimdall→Loki→Freya** (постоянный размер, слепота) и **подмена → слэшинг VALK**.
 `playground` — встроенный в HTML ML-KEM-768 совпадает с `src/mlkem768.js` и исполняется изолированно.

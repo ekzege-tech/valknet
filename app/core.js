@@ -864,11 +864,55 @@ async function requestFaucet(kp) {
   return { signature, amount };
 }
 
+// ── Fee-sponsored faucet: the faucet is the fee payer, creates the user's token account and drips a little SOL, so a wallet with 0 SOL can start ──
+const FAUCET_DRIP = 5500000n, FAUCET_MIN_SOL = 9000000n;
+function sponsoredFaucetIxs(user, faucetAddr, amount, drip = FAUCET_DRIP) {
+  const mine = ataOf(user, VALK_MINT);
+  return [IX.createAtaIdempotent(faucetAddr, mine, user, VALK_MINT),
+    IX.transferChecked(ataOf(faucetAddr, VALK_MINT), VALK_MINT, mine, faucetAddr, BigInt(amount), VALK_DECIMALS),
+    IX.systemTransfer(faucetAddr, user, BigInt(drip))];
+}
+const codeErr = (code, msg) => Object.assign(new Error(msg), { code });
+/** The user signs nothing and needs no SOL. The app rebuilds the exact message itself and only attaches the faucet's signature. */
+async function requestSponsored(kp) {
+  const info = await relayJson('/api/faucet');
+  const [pool, mine0] = await Promise.all([getBalances(info.address, VALK_MINT), getBalances(kp.address, VALK_MINT)]);
+  if (pool.valk < BigInt(info.amount)) throw codeErr('EMPTY', 'The test-token tap is empty right now. Please try again later.');
+  if (pool.lamports < FAUCET_MIN_SOL) throw codeErr('SPONSOR_OUT', 'Free fee sponsoring is used up for now.');
+  const amount = BigInt(info.amount), drip = BigInt(info.drip || FAUCET_DRIP);
+  if (amount <= 0n || amount > 10000000000000n || drip > 20000000n || !isSolAddr(info.address)) throw new Error('unexpected faucet response');
+  const { value } = await rpc('getLatestBlockhash', [{ commitment: 'confirmed' }]);
+  const j = await relayJson('/api/faucet', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: kp.address, blockhash: value.blockhash, mode: 'sponsored' }) });
+  if (j.faucet !== info.address || j.blockhash !== value.blockhash) throw new Error('unexpected faucet response');
+  const { message, signerKeys } = compileMessage(info.address, sponsoredFaucetIxs(kp.address, info.address, amount, drip), value.blockhash);
+  if (signerKeys.length !== 1 || signerKeys[0] !== info.address) throw new Error('unexpected faucet signers');
+  const sigBytes = b58dec(j.signature), raw = cat(cu16(1), sigBytes, message), signature = b58enc(sigBytes);
+  await rpc('sendTransaction', [b64std(raw), { encoding: 'base64', preflightCommitment: 'confirmed' }]);
+  await confirmSig(signature);
+  return { signature, amount, drip, sponsored: true, balanceBefore: mine0 };
+}
+
+// ── Share links: #c=<contact id>&n=<name> (invite), #pay=<contact id>&a=<amount>&m=<memo>&n=<name> (payment request) ──
+const cleanText = (x, n) => String(x || '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, n);
+function parseLink(hash) {
+  const p = new URLSearchParams(String(hash || '').replace(/^#/, '')), pay = p.get('pay'), id = (pay || p.get('c') || '').toLowerCase();
+  if (!/^[0-9a-f]{32}$/.test(id)) return null;
+  const out = { type: pay ? 'pay' : 'invite', id, name: cleanText(p.get('n'), 24) };
+  if (pay) { out.memo = cleanText(p.get('m'), 90); const a = p.get('a'); if (a) { try { const b = toBase(a); if (BigInt(b) > 0n) { out.amount = a.trim(); out.base = b; } } catch (_) {} } }
+  return out;
+}
+function makeLink(origin, { type = 'invite', id, name = '', amount = '', memo = '' }) {
+  const q = new URLSearchParams(); q.set(type === 'pay' ? 'pay' : 'c', id);
+  if (type === 'pay') { if (amount) q.set('a', String(amount).trim()); if (memo) q.set('m', cleanText(memo, 90)); }
+  if (name) q.set('n', cleanText(name, 24));
+  return origin.replace(/\/$/, '') + '/#' + q.toString();
+}
+
 if (typeof globalThis !== 'undefined') globalThis.VALK = {
   APP, ALPHABET, encodeWithChecksum, decodeWithChecksum, sha256, sha512, hkdf, pubFromPriv, addrOf, secretOf, secretFrom, fingerprint, rnd, cat, eq, hexOf,
   MLKEM, pqIdOf, pqAddrOf, parsePQAddr, encryptPacketPQ, openAny, encryptPacket, metaOf, metaPQOf, parseMetaPQ, stealthCreate, stealthCreatePQ, stealthDerive, stealthDerivePQ,
   buildNote, parseNote, toBase, fromBase, b58enc, b58dec, isSolAddr, edKeypair, parseSolanaSecret, isOnCurve, findPDA, ataOf, IX, compileMessage, signTx, b64std,
   rpc, getBalances, confirmSig, sendIxs, airdrop, sendSol, sendValkPublic, stealthFundIxs, stealthSend, stealthOpenNote, stealthClaim, explorerTx, explorerAddr,
-  requestFaucet, mailboxOf, contactIdOf, parseContact, myContact, sealEnvelope, openEnvelope, verifySender, relayPost, relayFetch, dirPut, dirGet, sendEnvelope,
+  requestFaucet, requestSponsored, sponsoredFaucetIxs, FAUCET_DRIP, FAUCET_MIN_SOL, parseLink, makeLink, mailboxOf, contactIdOf, parseContact, myContact, sealEnvelope, openEnvelope, verifySender, relayPost, relayFetch, dirPut, dirGet, sendEnvelope,
   VALK_MINT, TOKEN22, DEVNET_RPC, GAS_LAMPORTS, META_PQ, PQ_MAGIC,
 };

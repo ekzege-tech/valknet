@@ -7,7 +7,7 @@ const ASSETS = /*__ASSETS__*/ {};
 // app/core.js (same code as the browser) — used by the VALK test faucet to build byte-identical transactions
 (function () { /*__CORE__*/ })();
 const V = globalThis.VALK;
-const FAUCET_AMOUNT = 100_000_000_000n, FAUCET_PER_DAY = 500, DAY = 24 * 3600 * 1000;
+const FAUCET_AMOUNT = 100_000_000_000n, FAUCET_PER_DAY = 500, SPONSORED_PER_DAY = 25, IP_PER_DAY = 6, DAY = 24 * 3600 * 1000;
 const TTL_MS = 14 * 24 * 3600 * 1000, MAX_ITEMS = 200, MAX_BYTES = 64 * 1024, MAX_META = 16 * 1024;
 const HEX32 = /^[0-9a-f]{32}$/;
 const SEC = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'permissions-policy': 'camera=(self), microphone=(), geolocation=()' };
@@ -29,12 +29,12 @@ export class Relay extends DurableObject {
     for (const v of all.values()) if (now - v.ts <= TTL_MS) items.push(v);
     return { items, last: (await this.ctx.storage.get('seq')) || 0 };
   }
-  async faucetTake(addr, ipHash) {
+  async faucetTake(addr, ipHash, cap = FAUCET_PER_DAY, kind = 'd') {
     const now = Date.now(), a = await this.ctx.storage.get('a:' + addr), i = (await this.ctx.storage.get('i:' + ipHash)) || [];
     if (a && now - a < DAY) return { ok: false, error: 'this address already received test VALK in the last 24 h' };
-    const recent = i.filter((t) => now - t < DAY); if (recent.length >= 3) return { ok: false, error: 'faucet limit reached for your network today' };
-    const day = Math.floor(now / DAY), cnt = (await this.ctx.storage.get('d:' + day)) || 0; if (cnt >= FAUCET_PER_DAY) return { ok: false, error: 'daily faucet budget exhausted, try tomorrow' };
-    await this.ctx.storage.put({ ['a:' + addr]: now, ['i:' + ipHash]: [...recent, now], ['d:' + day]: cnt + 1 });
+    const recent = i.filter((t) => now - t < DAY); if (recent.length >= IP_PER_DAY) return { ok: false, error: 'faucet limit reached for your network today' };
+    const day = Math.floor(now / DAY), cnt = (await this.ctx.storage.get(kind + ':' + day)) || 0; if (cnt >= cap) return { ok: false, error: 'daily faucet budget exhausted, try tomorrow' };
+    await this.ctx.storage.put({ ['a:' + addr]: now, ['i:' + ipHash]: [...recent, now], [kind + ':' + day]: cnt + 1 });
     return { ok: true };
   }
   async putMeta(meta) { const old = await this.ctx.storage.get('meta'); if (!old) await this.ctx.storage.put('meta', meta); return true; }
@@ -79,15 +79,16 @@ function faucetKp(env) { if (!env.FAUCET_SEED) throw new Error('faucet not confi
 // the Worker only rate-limits and co-signs. A stale/fake blockhash just yields an invalid transaction.
 async function faucet(req, env, p) {
   const kp = faucetKp(env);
-  if (req.method === 'GET') return json({ address: kp.address, mint: V.VALK_MINT, amount: String(FAUCET_AMOUNT) });
+  if (req.method === 'GET') return json({ address: kp.address, mint: V.VALK_MINT, amount: String(FAUCET_AMOUNT), drip: String(V.FAUCET_DRIP) });
   if (req.method !== 'POST') return json({ error: 'method' }, 405);
-  const { address, blockhash } = await req.json().catch(() => ({}));
+  const { address, blockhash, mode } = await req.json().catch(() => ({})), sponsored = mode === 'sponsored';
   if (!V.isSolAddr(address || '')) return json({ error: 'invalid Solana address' }, 400);
   if (!V.isSolAddr(blockhash || '')) return json({ error: 'invalid blockhash' }, 400);
   const ip = req.headers.get('cf-connecting-ip') || 'local', ipHash = await sha16('valknet-faucet:' + ip);
-  const lim = await env.RELAY.get(env.RELAY.idFromName('faucet')).faucetTake(address, ipHash);
+  const lim = await env.RELAY.get(env.RELAY.idFromName('faucet')).faucetTake(address, ipHash, sponsored ? SPONSORED_PER_DAY : FAUCET_PER_DAY, sponsored ? 's' : 'd');
   if (!lim.ok) return json({ error: lim.error }, 429);
-  const { message } = V.compileMessage(address, faucetIxs(address, kp.address), blockhash);
+  const ixs = sponsored ? V.sponsoredFaucetIxs(address, kp.address, FAUCET_AMOUNT, V.FAUCET_DRIP) : faucetIxs(address, kp.address);
+  const { message } = V.compileMessage(sponsored ? kp.address : address, ixs, blockhash);
   return json({ blockhash, faucet: kp.address, amount: String(FAUCET_AMOUNT), signature: V.b58enc(kp.sign(message)) });
 }
 export const faucetIxs = (user, faucetAddr) => [V.IX.createAtaIdempotent(user, V.ataOf(user, V.VALK_MINT), user, V.VALK_MINT),

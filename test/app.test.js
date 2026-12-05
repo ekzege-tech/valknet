@@ -140,3 +140,53 @@ test('app faucet: relay лишь со-подписывает перевод те
     const again = await C.requestFaucet(user).catch((e) => e.message); assert.match(again, /24 h/);
   } finally { globalThis.fetch = realFetch; }
 });
+
+test('app faucet (sponsored): кран — плательщик комиссий и ATA, у пользователя 0 SOL и ни одной подписи; клиент сам пересобирает сообщение', async () => {
+  const faucetSeed = V.rnd(32), fk = V.edKeypair(faucetSeed), user = V.edKeypair(V.rnd(32)), bh = base58Encode(Buffer.from(V.rnd(32)));
+  let sent = null;
+  const rpcMock = async (body, faucetLamports = 200_000_000) => {
+    const { method, params } = JSON.parse(body);
+    const isF = params[0] === fk.address, tok = (amt) => ({ value: amt ? [{ pubkey: 'x', account: { data: { parsed: { info: { tokenAmount: { amount: String(amt), decimals: 9 } } } } } }] : [] });
+    const r = { getBalance: { value: isF ? faucetLamports : 0 }, getTokenAccountsByOwner: isF ? tok('1000000000000000') : tok(0),
+      getLatestBlockhash: { value: { blockhash: bh } }, sendTransaction: 'ok', getSignatureStatuses: { value: [{ confirmationStatus: 'confirmed', err: null }] } }[method];
+    if (method === 'sendTransaction') sent = Buffer.from(params[0], 'base64');
+    return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: r }), { headers: { 'content-type': 'application/json' } });
+  };
+  const realFetch = globalThis.fetch; globalThis.fetch = async () => { throw new Error('Worker не ходит в RPC'); };
+  try {
+    const w = await localWorker({ faucetSeed: V.b58enc(faucetSeed) });
+    const mk = (lamports) => loadCore({ fetchImpl: (url, init) => (String(url).includes('solana.com') ? rpcMock(init.body, lamports) : fetchVia(w)(url, init)) });
+    const C = mk(); C.APP.sleep = async () => {};
+    const r = await C.requestSponsored(user);
+    assert.equal(r.amount, 100_000_000_000n); assert.equal(r.sponsored, true);
+    assert.equal(sent[0], 1, 'ровно одна подпись — кран; пользователю подписывать нечего');
+    const msg = sent.subarray(1 + 64), { verify } = await import('node:crypto');
+    const spki = (k) => createPublicKey({ key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), Buffer.from(k.publicKey)]), format: 'der', type: 'spki' });
+    assert.ok(verify(null, msg, spki(fk), sent.subarray(1, 65)), 'подпись крана валидна');
+    const ref = C.compileMessage(fk.address, C.sponsoredFaucetIxs(user.address, fk.address, 100_000_000_000n), bh).message;
+    assert.deepEqual(Buffer.from(ref), Buffer.from(msg), 'сообщение совпадает с тем, что клиент собрал сам');
+    assert.equal(Buffer.from(msg)[0], 1, 'в заголовке один подписант'); // fee payer = faucet, user — не подписант
+    const again = await C.requestSponsored(user).catch((e) => e.message); assert.match(again, /24 h/, 'лимит на адрес');
+    const out = await mk(1_000_000).requestSponsored(V.edKeypair(V.rnd(32))).catch((e) => e.code); assert.equal(out, 'SPONSOR_OUT', 'нет SOL у крана → понятный код для фолбэка');
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('app: ссылки-приглашения и запросы платежа — разбор, нормализация и защита от мусора', () => {
+  const id = 'ab'.repeat(16), o = 'https://valknet-app.valknet.workers.dev';
+  const inv = V.makeLink(o, { type: 'invite', id, name: 'Nikolay <b>' }); assert.equal(inv, `${o}/#c=${id}&n=Nikolay+b`);
+  assert.deepEqual({ ...V.parseLink(new URL(inv).hash) }, { type: 'invite', id, name: 'Nikolay b' });
+  const pay = V.makeLink(o, { type: 'pay', id, name: 'Freya', amount: '2.5', memo: 'mead & bread' });
+  const p = V.parseLink(new URL(pay).hash); assert.equal(p.type, 'pay'); assert.equal(p.amount, '2.5'); assert.equal(p.base, '2500000000'); assert.equal(p.memo, 'mead & bread'); assert.equal(p.name, 'Freya');
+  assert.equal(V.parseLink('#c=nothex'), null); assert.equal(V.parseLink('#pay=' + id + '&a=-5').amount, undefined); assert.equal(V.parseLink('#pay=' + id + '&a=1e9').amount, undefined);
+  assert.equal(V.parseLink('#c=' + id).name, ''); assert.equal(V.parseLink('#c=' + id + '&n=' + 'x'.repeat(99)).name.length, 24);
+  assert.ok(!V.parseLink('#c=' + id + '&n=%3Cscript%3E').name.includes('<'));
+  assert.equal(V.parseLink('#c=' + id.toUpperCase()).id, id, 'id нормализуется к нижнему регистру');
+});
+
+test('app UI: онбординг, чек-лист, подсказки «?» и понятные подписи присутствуют в сборке', () => {
+  const html = buildAll().html;
+  for (const s of ['How it works', 'Create my vault', 'Getting started', 'Get free test tokens', 'Private payment', 'Regular transfer', 'Invite a friend', 'Join ValkNet', 'Ask someone for a specific amount', 'Back up your vault', 'id="tip"'])
+    assert.ok(html.includes(s), s);
+  assert.ok((html.match(/class="q"/g) || []).length >= 8, 'подсказки «?»');
+  for (const jargon of ['meta-address', 'Token-2022 ATA', 'ML-KEM']) assert.ok(!/<h2[^>]*>[^<]*(meta-address|Token-2022)/.test(html), jargon);
+});

@@ -104,6 +104,32 @@ nav.tabs .dot{position:absolute;margin-left:22px;margin-top:-2px;width:8px;heigh
 #google_translate_element,.goog-te-banner-frame,.skiptranslate iframe{display:none!important}
 body{top:0!important}
 video.scan{width:100%;max-height:260px;border-radius:6px;background:#000;display:none;margin-top:8px}
+
+.big{width:100%;padding:13px 16px;font-size:16px}
+ol.steps{list-style:none;margin:0 0 14px;padding:0}
+ol.steps li{display:flex;gap:12px;padding:9px 0;border-bottom:1px solid #1d1710}
+ol.steps li:last-child{border:0}
+ol.steps li>i{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:700;color:#140d04;background:radial-gradient(circle at 30% 30%,#f0c96e,#8a6420)}
+ol.steps b{display:block;color:var(--gold2)}ol.steps span{display:block;color:var(--mut);font-size:13.5px}
+details.fold{padding:0}details.fold>summary{padding:13px 15px;cursor:pointer;color:var(--gold2);font-family:var(--serif);letter-spacing:1px}
+details.fold[open]>summary{border-bottom:1px solid #2a2016;margin-bottom:10px}
+details.fold>*:not(summary){margin-left:15px;margin-right:15px}details.fold>*:last-child{margin-bottom:14px}
+details.adv{margin-top:12px}details.adv>summary{cursor:pointer;color:var(--mut);font-size:13px}
+.q{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;border:1px solid var(--line2);color:var(--gold);font:600 11px/1 "Segoe UI",system-ui,sans-serif;cursor:pointer;margin-left:5px;vertical-align:1px;background:#160f08;text-transform:none;letter-spacing:0}
+.q i{display:none}
+#tip{position:fixed;z-index:20;max-width:min(300px,86vw);background:#1f170c;border:1px solid var(--gold);padding:10px 12px;border-radius:8px;font-size:13px;line-height:1.45;display:none;box-shadow:0 8px 30px #000a;color:var(--txt)}
+.bar{height:6px;background:#0b090d;border:1px solid var(--line);border-radius:99px;overflow:hidden;margin-bottom:8px}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#a87a26,#f0c96e);transition:width .5s}
+ol.check{list-style:none;margin:0;padding:0}
+ol.check li{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #1d1710}
+ol.check li:last-child{border:0}
+ol.check .ck{flex:none;width:24px;height:24px;border-radius:50%;border:1px solid var(--line2);display:grid;place-items:center;font-size:13px;color:var(--mut)}
+ol.check li.done .ck{background:var(--gold);color:#140d04;border-color:var(--gold)}
+ol.check li.done .t{color:var(--mut);text-decoration:line-through}
+ol.check .t{flex:1;min-width:0}ol.check .t small{display:block;color:var(--mut);font-size:12px}
+ol.check li.next .t b{color:var(--gold2)}
+.empty{text-align:center;color:var(--mut);padding:16px 8px}.empty b{display:block;color:var(--txt);margin-bottom:4px}.empty .row{justify-content:center}
+.banner{border:1px solid var(--gold);background:#1a130a;border-radius:6px;padding:10px 12px}
 </style>
 </head>
 <body>
@@ -121,118 +147,167 @@ video.scan{width:100%;max-height:260px;border-radius:6px;background:#000;display
 <div id="google_translate_element"></div>
 
 <main>
-<!-- ═════ onboarding ═════ -->
+<!-- ═════ first visit ═════ -->
 <section class="view" id="v-start">
   <div class="hero">
     <svg class="valknut notranslate" translate="no" viewBox="0 0 100 100" aria-hidden="true"><path fill="url(#vkg)" fill-rule="evenodd" d="__VALKNUT__"/></svg>
     <h1 class="notranslate" translate="no">VALKNET</h1>
-    <p>Anonymous post-quantum chat and private payments. No phone number, no email, no account: your identity is a key that is created and kept <b>only on this device</b>.</p>
-    <p><span class="pill">Solana devnet · test tokens only</span> <span class="pill">non-custodial</span> <span class="pill notranslate" translate="no">X25519 + ML-KEM-768</span></p>
+    <p>Private chat and private payments. <b>No phone number, no email, no account.</b></p>
+    <p><span class="pill">Practice network · free test tokens</span> <span class="pill">Your keys stay on your device</span></p>
   </div>
-  <div class="card"><h2><span class="r">ᚠ</span> Create a new vault</h2>
-    <p class="mut">Generates a ValkNet identity (post-quantum chat + stealth receiving keys) and a Solana devnet wallet, right here in your browser.</p>
-    <button class="pri" id="bCreate">Create my vault</button>
+  <div class="card"><h2><span class="r">ᚠ</span> How it works <span class="x">1 minute</span></h2>
+    <ol class="steps">
+      <li><i>1</i><div><b>Create your vault</b><span>A secret key is made on this device. Nobody else — not even us — ever sees it.</span></div></li>
+      <li><i>2</i><div><b>Get free test tokens</b><span>Practice coins with no money value. No fees to pay: we cover them.</span></div></li>
+      <li><i>3</i><div><b>Send a private payment</b><span>The receiver gets it at a one-time address that can’t be linked to their wallet.</span></div></li>
+      <li><i>4</i><div><b>Start an encrypted chat</b><span>Only you and your friend can read it — even a future quantum computer can’t.</span></div></li>
+    </ol>
+    <button class="pri big" id="bCreate">Create my vault</button>
+    <div class="note">This is a <b>practice network</b> (Solana “devnet”): everything is free and nothing here can cost you real money. Early alpha software.</div>
   </div>
-  <div class="card"><h2><span class="r">ᛟ</span> Restore / import</h2>
+  <details class="card fold"><summary>I already have a backup or a key</summary>
     <label>Backup file contents (JSON) — or a ValkNet secret <span class="notranslate" translate="no">valk-sk:…</span></label>
     <textarea id="impId" class="mono" placeholder='{"app":"valknet",...}  or  valk-sk:ᚠᚢᚦ…'></textarea>
     <label>Solana wallet secret (optional): Base58 from Phantom or JSON array from solana-keygen</label>
-    <input id="impSol" class="mono" placeholder="leave empty to create a new devnet wallet" autocomplete="off">
-    <div class="row"><button id="bImport">Import</button><label class="mut" style="margin:0;text-transform:none;letter-spacing:0"><input type="file" id="impFile" accept=".json,application/json" style="width:auto"> backup file</label></div>
+    <input id="impSol" class="mono" placeholder="leave empty to create a new practice wallet" autocomplete="off">
+    <div class="row"><button id="bImport">Restore</button><label class="mut" style="margin:0;text-transform:none;letter-spacing:0"><input type="file" id="impFile" accept=".json,application/json" style="width:auto"> or choose a backup file</label></div>
     <div class="out" id="impOut"></div>
+  </details>
+</section>
+
+<!-- ═════ opened a friend's link without a vault ═════ -->
+<section class="view" id="v-invite">
+  <div class="hero">
+    <svg class="valknut notranslate" translate="no" viewBox="0 0 100 100" aria-hidden="true"><path fill="url(#vkg)" fill-rule="evenodd" d="__VALKNUT__"/></svg>
+    <h1 id="invTitle" style="font-size:20px;letter-spacing:3px"></h1>
+    <p id="invSub"></p>
   </div>
+  <div class="card"><h2><span class="r">ᚨ</span> Join in one tap</h2>
+    <p class="mut">We’ll create your private vault on this device, give you free practice tokens (no fees needed) and open the conversation.</p>
+    <button class="pri big" id="bJoin">Join ValkNet</button>
+    <div class="out" id="joinOut"></div>
+    <div class="note">Practice network: tokens have no money value. Your secret key never leaves this device.</div>
+  </div>
+  <details class="card fold"><summary>I already have a ValkNet backup</summary>
+    <p class="mut">Restore it first, then open this link again.</p><button id="bToRestore" class="sm">Go to restore</button>
+  </details>
 </section>
 
 <!-- ═════ wallet ═════ -->
 <section class="view" id="v-wallet">
-  <div class="card"><h2><span class="r">ᚠ</span> Wallet <span class="x">Solana devnet</span></h2>
-    <div class="bal"><div><small>SOL</small><b id="balSol">—</b></div><div><small class="notranslate" translate="no">VALK</small><b id="balValk">—</b></div></div>
-    <div class="row"><button class="sm" id="bRefresh">↻ Refresh</button><button class="sm" id="bAirdrop">Get devnet SOL</button><button class="sm" id="bFaucet">Get 100 test VALK</button><a class="mut" href="https://faucet.solana.com/" target="_blank" rel="noopener">devnet faucet ↗</a><a class="mut" id="lExplorer" target="_blank" rel="noopener">explorer ↗</a></div>
-    <div class="out" id="walOut"></div>
+  <div class="card" id="checkCard"><h2><span class="r">ᛞ</span> Getting started <span class="x" id="checkCount"></span></h2>
+    <div class="bar"><i id="checkBar"></i></div>
+    <ol class="check" id="checkList"></ol>
   </div>
-  <div class="card"><h2><span class="r">ᚱ</span> Send</h2>
-    <div class="seg" id="sendMode"><button data-m="stealth" class="on">Stealth (private)</button><button data-m="public">Public</button></div>
-    <div id="sendStealthHint" class="note">A fresh one-time address is derived from the recipient’s contact. Observers can’t link it to their main wallet. The encrypted cheque is delivered to them through the relay.</div>
-    <label id="toLbl">Recipient contact</label>
+  <div class="card" id="payReq" style="display:none"><h2><span class="r">ᛉ</span> Payment request</h2>
+    <div id="payReqText"></div><div class="row"><button class="pri" id="bPayReqGo">Review &amp; pay</button><button class="ghost" id="bPayReqX">Dismiss</button></div>
+  </div>
+  <div class="card"><h2><span class="r">ᚠ</span> My wallet <span class="x">practice network <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>“Devnet” is Solana’s practice network. Coins here are free and have no money value, so you can try everything safely.</i></span></span></h2>
+    <div class="bal"><div><small>VALK <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>VALK is the ValkNet token. These are free test VALK on the practice network, not real money.</i></span></small><b id="balValk">—</b></div><div><small>SOL (fees) <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>SOL pays tiny network fees for transfers. On the practice network it is free; the free-token button also drops a little for you.</i></span></small><b id="balSol">—</b></div></div>
+    <div class="row"><button class="pri" id="bFaucet">Get free test tokens</button><button class="sm" id="bRefresh">↻ Refresh</button></div>
+    <div class="out" id="walOut"></div>
+    <details class="adv"><summary>Need more practice SOL?</summary>
+      <div class="row"><button class="sm" id="bAirdrop">Copy my address &amp; open the SOL faucet</button><a class="mut" id="lExplorer" target="_blank" rel="noopener">view on explorer ↗</a></div>
+      <div class="note">Free tokens need no SOL — fees are covered. Use the SOL faucet only if the free-token tap is empty.</div>
+    </details>
+  </div>
+  <div class="card" id="sendCard"><h2><span class="r">ᚱ</span> Send</h2>
+    <div class="seg" id="sendMode"><button data-m="stealth" class="on">Private payment</button><button data-m="public">Regular transfer</button></div>
+    <div id="sendStealthHint" class="note">Private: the money lands on a brand-new one-time address, so nobody watching the blockchain can tell it went to your friend. They are notified through an encrypted note. <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>This is a “stealth” payment. Your friend’s ValkNet link contains a special key that lets you create a fresh address only they can open.</i></span></div>
+    <div id="sendPublicHint" class="note" style="display:none">Regular: a normal Solana transfer to a wallet address. Anyone can see who paid whom.</div>
+    <label id="toLbl">Who gets it?</label>
     <select id="toContact"></select>
-    <input id="toAddr" class="mono" placeholder="Solana address (public) or contact link / valk-stealth-pq:…" autocomplete="off" style="margin-top:6px">
+    <input id="toAddr" class="mono" placeholder="…or paste a friend’s ValkNet link" autocomplete="off" style="margin-top:6px">
     <div class="row"><input id="amt" inputmode="decimal" placeholder="Amount" autocomplete="off"><select id="asset" style="max-width:110px"><option value="valk">VALK</option><option value="sol">SOL</option></select></div>
-    <input id="memo" placeholder="Private memo (inside the encrypted cheque, optional)" maxlength="90" style="margin-top:8px">
-    <div class="row"><button class="pri" id="bSend">Send</button></div>
+    <input id="memo" placeholder="Private note for them (optional)" maxlength="90" style="margin-top:8px">
+    <div class="row"><button class="pri" id="bSend">Send</button><button class="sm ghost" id="bPaySelf" title="Try it on yourself">Try it on myself (1 VALK)</button></div>
     <div class="out" id="sendOut"></div>
   </div>
   <div class="card"><h2><span class="r">ᚷ</span> Receive</h2>
-    <div class="seg" id="rcvMode"><button data-m="contact" class="on">Private (contact)</button><button data-m="addr">Public address</button></div>
+    <div class="seg" id="rcvMode"><button data-m="contact" class="on">Privately (recommended)</button><button data-m="addr">Wallet address</button></div>
     <div class="flexqr" style="margin-top:10px"><div class="qr" id="rcvQr"></div><div>
       <div class="mut" id="rcvLbl"></div>
       <div class="box mono" id="rcvVal" style="margin-top:6px"></div>
       <div class="row"><button class="sm" id="bRcvCopy">Copy</button><button class="sm" id="bRcvShare">Share…</button></div>
     </div></div>
+    <details class="adv" id="reqBox"><summary>Ask someone for a specific amount</summary>
+      <div class="row"><input id="reqAmt" inputmode="decimal" placeholder="Amount (VALK)"><input id="reqMemo" placeholder="What for? (optional)" maxlength="60"></div>
+      <div class="row"><button class="sm" id="bReqMake">Create payment link</button></div>
+      <div id="reqOut" class="out"></div>
+    </details>
   </div>
 </section>
 
-<!-- ═════ private inbox ═════ -->
+<!-- ═════ incoming private payments ═════ -->
 <section class="view" id="v-private">
-  <div class="card"><h2><span class="r">ᛉ</span> Private payments inbox <span class="x" id="scanState"></span></h2>
-    <p class="mut">Cheques for stealth payments arrive encrypted. Only your scan key can derive the one-time address and its key — on this device.</p>
-    <div class="row"><button id="bScan">Scan for incoming payments</button></div>
+  <div class="card"><h2><span class="r">ᛉ</span> Incoming private payments <span class="x" id="scanState"></span></h2>
+    <p class="mut">When someone pays you privately, it shows up here by itself. Tap <b>Claim</b> to move the money into your wallet.</p>
+    <div class="row"><button id="bScan">Check now</button></div>
     <div class="list" id="chqList" style="margin-top:10px"></div>
-    <div class="note">Claiming sweeps the one-time address into your main wallet using the “gas” SOL the sender attached. That on-chain link is visible: for full privacy, claim to a fresh wallet.</div>
+    <div class="note">Claiming leaves a visible link between the one-time address and your wallet. <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>For maximum privacy you could claim into a fresh wallet. For this practice network the simple option is fine.</i></span></div>
   </div>
-  <div class="card"><h2><span class="r">ᛇ</span> Paste a cheque</h2>
-    <textarea id="chqIn" class="mono" placeholder='ᛩᚹᚨᛚᚲ… sealed envelope or {"v":2,"k":"valk-stealth/2-pq",…}'></textarea>
-    <div class="row"><button id="bChqOpen">Open cheque</button></div><div class="out" id="chqOut"></div>
-  </div>
+  <details class="card fold"><summary>Got a payment note by other means? Paste it</summary>
+    <textarea id="chqIn" class="mono" placeholder='ᛩᚹᚨᛚᚲ… sealed note or {"v":2,"k":"valk-stealth/2-pq",…}'></textarea>
+    <div class="row"><button id="bChqOpen">Open</button></div><div class="out" id="chqOut"></div>
+  </details>
 </section>
 
 <!-- ═════ chat ═════ -->
 <section class="view" id="v-chat">
   <div id="chatHome">
-    <div class="card"><h2><span class="r">ᚨ</span> Your contact</h2>
-      <div class="flexqr"><div class="qr" id="myQr"></div><div>
-        <div class="mut">Share this link or QR. It resolves to your public keys only (chat + private-payment keys) — never your secrets.</div>
-        <div class="box mono" id="myLink" style="margin-top:6px"></div>
-        <div class="mut" style="margin-top:6px">Fingerprint <span class="rn" id="myFp"></span></div>
-        <div class="row"><button class="sm" id="bMyCopy">Copy link</button><button class="sm" id="bMyFull">Copy full key</button><button class="sm" id="bMyShare">Share…</button></div>
-      </div></div>
+    <div class="card"><h2><span class="r">ᚨ</span> Invite a friend <span class="x"><span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>Your link opens ValkNet on your friend’s phone with you already added. It contains only public keys — never your secrets.</i></span></span></h2>
+      <p class="mut">Send your link. When they open it, they can message you — and pay you privately — in one tap.</p>
+      <div class="row"><button class="pri" id="bMyShare">Share my invite link</button><button class="sm" id="bMyCopy">Copy link</button></div>
+      <details class="adv"><summary>Show QR code &amp; options</summary>
+        <label>Your name in the link (optional)</label><input id="myName" maxlength="24" placeholder="e.g. Nikolay" autocomplete="off">
+        <div class="flexqr" style="margin-top:10px"><div class="qr" id="myQr"></div><div>
+          <div class="box mono" id="myLink"></div>
+          <div class="mut" style="margin-top:6px">Safety code <span class="rn" id="myFp"></span> <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>A short code unique to your keys. Your friend can compare it with what they see to be sure it’s really you.</i></span></div>
+          <div class="row"><button class="sm" id="bMyFull">Copy full key</button></div>
+        </div></div>
+      </details>
     </div>
-    <div class="card"><h2><span class="r">ᛗ</span> Add contact</h2>
-      <input id="addIn" class="mono" placeholder="Contact link, id or valk-stealth-pq:…" autocomplete="off">
-      <div class="row"><input id="addName" placeholder="Nickname (stored only on this device)" maxlength="40"><button id="bAdd">Add</button><button id="bQrScan" class="ghost" style="display:none">📷 Scan QR</button></div>
+    <div class="card"><h2><span class="r">ᛚ</span> Chats <span class="x" id="pollState"></span></h2><div class="list" id="convList"></div></div>
+    <details class="card fold" id="addCard"><summary>Add a friend with their link</summary>
+      <input id="addIn" class="mono" placeholder="Paste your friend’s ValkNet link" autocomplete="off">
+      <div class="row"><input id="addName" placeholder="Their name (only you see it)" maxlength="40"><button id="bAdd">Add</button><button id="bQrScan" class="ghost" style="display:none">📷 Scan QR</button></div>
       <video class="scan" id="qrVideo" playsinline muted></video>
       <div class="out" id="addOut"></div>
-    </div>
-    <div class="card"><h2><span class="r">ᛚ</span> Conversations <span class="x" id="pollState"></span></h2><div class="list" id="convList"></div></div>
+    </details>
   </div>
   <div id="chatRoom" style="display:none">
     <div class="card"><h2><button class="sm ghost" id="bBack">←</button> <span id="roomName"></span> <span class="x rn" id="roomFp"></span></h2>
       <div class="conv" id="conv"></div>
-      <div class="row"><input id="msgIn" placeholder="Encrypted message…" autocomplete="off" maxlength="2000"><button class="pri" id="bMsg">Send</button></div>
+      <div class="row"><input id="msgIn" placeholder="Type an encrypted message…" autocomplete="off" maxlength="2000"><button class="pri" id="bMsg">Send</button></div>
       <div class="row"><button class="sm" id="bPayContact">ᛉ Pay privately</button><span class="mut" id="roomState"></span></div>
     </div>
   </div>
 </section>
 
-<!-- ═════ keys ═════ -->
+<!-- ═════ backup & settings ═════ -->
 <section class="view" id="v-keys">
-  <div class="card"><h2><span class="r">ᛟ</span> Your keys <span class="x">never leave this device</span></h2>
-    <label>Solana devnet address</label><div class="box mono" id="kAddr"></div>
-    <label>ValkNet identity <span class="notranslate" translate="no">(valk:…)</span></label><div class="box rn" id="kVid"></div>
-    <div class="row"><button class="sm" id="bReveal">Reveal secrets</button><button class="sm" id="bBackup">Download backup</button><button class="sm danger" id="bWipe">Erase from this device</button></div>
+  <div class="card" id="backupCard"><h2><span class="r">ᛟ</span> Back up your vault <span class="x">important</span></h2>
+    <p class="mut">Your keys live only on this device. If you clear the browser or lose the phone, they’re gone. Save a backup file somewhere safe.</p>
+    <div class="row"><button class="pri" id="bBackup">Download backup file</button><button class="sm" id="bReveal">Show my secret keys</button></div>
     <div id="secrets" style="display:none">
-      <label>ValkNet secret</label><div class="box rn" id="kSk"></div>
-      <label>Solana secret key (Base58, Phantom-compatible)</label><div class="box mono" id="kSol"></div>
+      <label>ValkNet secret (never share)</label><div class="box rn" id="kSk"></div>
+      <label>Wallet secret key (Base58, Phantom-compatible; never share)</label><div class="box mono" id="kSol"></div>
     </div>
-    <div class="note">Keys are stored unencrypted in this browser’s local storage. Anyone with access to this device/browser profile can use them. Devnet only — do not import a mainnet wallet holding real funds.</div>
+    <div class="note">Keys are stored unencrypted in this browser. Anyone with access to this device profile can use them. Practice network only — don’t import a wallet that holds real money.</div>
+  </div>
+  <div class="card"><h2><span class="r">ᛗ</span> Your addresses</h2>
+    <label>Wallet address</label><div class="box mono" id="kAddr"></div>
+    <label>ValkNet identity</label><div class="box rn" id="kVid"></div>
+    <div class="row"><button class="sm danger" id="bWipe">Erase everything from this device</button></div>
   </div>
   <div class="card"><h2><span class="r">ᛞ</span> Install &amp; about</h2>
-    <div class="row"><button id="bInstall" style="display:none">⬇ Install app</button><a href="https://valknet-playground.valknet.workers.dev/" target="_blank" rel="noopener">Protocol playground ↗</a></div>
-    <p class="mut" id="installHint">On iPhone: Share → “Add to Home Screen”. On Android/desktop Chrome: menu → “Install app”.</p>
+    <div class="row"><button id="bInstall" style="display:none">⬇ Install app</button><a href="https://valknet-playground.valknet.workers.dev/" target="_blank" rel="noopener">How the crypto works ↗</a></div>
+    <p class="mut" id="installHint">iPhone: Share → “Add to Home Screen”. Android / desktop Chrome: menu → “Install app”.</p>
     <ul class="mut" style="padding-left:18px">
-      <li>Messages: sealed-sender hybrid <span class="notranslate" translate="no">X25519 + ML-KEM-768 (FIPS 203) · HKDF-SHA256 · ChaCha20-Poly1305</span>, padded to 512-byte buckets.</li>
-      <li>Relay: a <span class="notranslate" translate="no">Cloudflare</span> Durable Object that stores only rune ciphertext per 128-bit mailbox id for up to 14 days. It sees timing and IP, not content or sender. Onion routing (4 hops) is not yet used by the app.</li>
-      <li>Payments: stealth one-time addresses for <span class="notranslate" translate="no">VALK</span> (Token-2022) on <span class="notranslate" translate="no">Solana</span> devnet. The funding transaction from your wallet is public.</li>
-      <li>Alpha software, not audited. JS crypto is not constant-time.</li>
+      <li>Messages are sealed with <span class="notranslate" translate="no">X25519 + ML-KEM-768</span> (post-quantum) and padded so length reveals nothing.</li>
+      <li>A small server holds only scrambled messages for up to 14 days. It sees timing and your IP address, never content. Multi-hop onion routing is not in the app yet.</li>
+      <li>Private payments use one-time addresses on <span class="notranslate" translate="no">Solana</span> devnet. The sender’s transfer is still public on the blockchain.</li>
+      <li>Alpha software, not independently audited.</li>
     </ul>
   </div>
 </section>
@@ -241,9 +316,10 @@ video.scan{width:100%;max-height:260px;border-radius:6px;background:#000;display
 <nav class="tabs">
   <button data-v="wallet"><i class="notranslate" translate="no">ᚠ</i>Wallet</button>
   <button data-v="chat"><i class="notranslate" translate="no">ᚨ</i>Chat<span class="dot" id="dotChat"></span></button>
-  <button data-v="private"><i class="notranslate" translate="no">ᛉ</i>Private<span class="dot" id="dotPriv"></span></button>
-  <button data-v="keys"><i class="notranslate" translate="no">ᛟ</i>Keys</button>
+  <button data-v="private"><i class="notranslate" translate="no">ᛉ</i>Inbox<span class="dot" id="dotPriv"></span></button>
+  <button data-v="keys"><i class="notranslate" translate="no">ᛟ</i>Backup<span class="dot" id="dotKeys"></span></button>
 </nav>
+<div id="tip" role="tooltip"></div>
 <div id="toast"></div>
 <script>/*__QR__*/</script>
 <script>/*__CORE__*/</script>

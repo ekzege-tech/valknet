@@ -58,3 +58,10 @@ JS errors []
 Faucet address `CkRJovMNvH1YE9JDQNTFrzvoc5gHy4q8gCLwSoyR7Yxe` (key = Worker secret FAUCET_SEED). The user's wallet pays the fee and ATA rent; the Worker only rate-limits
 (1 per address / 24 h, 3 per IP / 24 h, 500 per day) and co-signs. A live co-signed transaction passed `simulateTransaction` with `sigVerify: true`
 (only failed on the empty test wallet's fee: `InvalidAccountForFee`). **It hands out VALK only after the faucet address is funded with VALK.**
+
+## UX v2 live e2e (Dec 5, 2026, headless Chrome 390px, `node tools/app-ux-e2e.mjs`)
+- Fresh wallet with **0 SOL / 0 VALK** → "Get free test tokens" → on-chain 100 VALK + 0.0055 SOL, user signed/paid nothing (faucet = fee payer, single signature, message rebuilt by the client).
+- "Try it on myself" private payment (1 VALK, one-time address funded with gas) → Inbox → Claim (token + SOL sweep txs confirmed) → self chat delivered → checklist 4/4.
+- Friend opens `#c=<id>&n=Odin` with no vault → "Join ValkNet": vault + 100 VALK (0 SOL start) + chat opened; message sent and received by the inviter.
+- `#pay=<id>&a=2.5&m=…` shows "Odin asks for 2.5 VALK" and prefills the send form. JS errors: none.
+- Sponsor budget: ≈0.0081 SOL per claim (ATA rent + drip + fee). Faucet had 0.22 SOL → ~25 claims; capped at 25 sponsored claims/day.

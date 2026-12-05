@@ -31,7 +31,7 @@ export async function localWorker({ faucetSeed } = {}) {
 }
 /** app/core.js в изолированном vm-контексте (как в браузере), fetch → локальный worker или настоящий. */
 export function loadCore({ fetchImpl = globalThis.fetch } = {}) {
-  const ctx = vm.createContext({ crypto: globalThis.crypto, TextEncoder, TextDecoder, btoa, atob, setTimeout, console, fetch: fetchImpl });
+  const ctx = vm.createContext({ crypto: globalThis.crypto, TextEncoder, TextDecoder, URLSearchParams, URL, btoa, atob, setTimeout, console, fetch: fetchImpl });
   ctx.globalThis = ctx;
   vm.runInContext(buildCore(), ctx, { filename: 'app/core.js' });
   return ctx.VALK;

@@ -3,129 +3,235 @@
 (function () {
 const V = globalThis.VALK, $ = (id) => document.getElementById(id);
 const KEY = 'valkapp.v1';
-let S = null, ID = null, KP = null, ME = null, room = null, pollT = null, busy = false;
+let S = null, ID = null, KP = null, ME = null, room = null, pollT = null, busy = false, pending = null; // pending = link opened before/after login
 const esc = (x) => String(x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-let toastT; const toast = (m) => { const e = $('toast'); e.textContent = m; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 2200); };
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Storage full or blocked'); } };
+let toastT; const toast = (m) => { const e = $('toast'); e.textContent = m; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), 2600); };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Storage is full or blocked'); } };
 const copy = async (s) => { try { await navigator.clipboard.writeText(s); } catch (_) { const x = document.createElement('textarea'); x.value = s; document.body.appendChild(x); x.select(); document.execCommand('copy'); x.remove(); } toast('Copied'); };
 const share = async (text, url) => { if (navigator.share) { try { await navigator.share({ title: 'ValkNet', text, url }); return; } catch (_) { return; } } copy(url || text); };
 const fmt = (b, d = 9) => { const s = V.fromBase(String(b), d); const [i, f = ''] = s.split('.'); return i + (f ? '.' + f.slice(0, 4) : ''); };
-const linkFor = (id) => location.origin + '/#c=' + id;
+const origin = () => location.origin;
+const myName = () => (S && S.name) || '';
+const inviteLink = () => V.makeLink(origin(), { type: 'invite', id: ME.id, name: myName() });
 const set = (el, html, cls) => { el.innerHTML = html; el.className = 'out' + (cls ? ' ' + cls : ''); };
 const spin = (t) => `<span class="spin"></span>${esc(t)}`;
-const txLink = (sig) => `<a href="${V.explorerTx(sig)}" target="_blank" rel="noopener" class="mono">${sig.slice(0, 22)}…</a>`;
-const errMsg = (e) => { const m = String(e && e.message || e); if (/faucet is closed|410/i.test(m)) return 'The devnet RPC faucet is closed. Your address is copied — paste it at faucet.solana.com to get free test SOL.'; if (/429|airdrop/i.test(m)) return 'Devnet faucet is rate-limited right now. Try again later or use faucet.solana.com.'; if (/insufficient|0x1\b|lamports/i.test(m)) return 'Not enough balance for this transfer and fees.'; return m; };
+const txLink = (sig) => `<a href="${V.explorerTx(sig)}" target="_blank" rel="noopener" class="mono">${sig.slice(0, 18)}…</a>`;
+const Q = (t) => `<span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>${esc(t)}</i></span>`;
+const errMsg = (e) => { const m = String(e && e.message || e);
+  if (/faucet is closed|410/i.test(m)) return 'The public SOL tap is closed. Your address was copied — paste it at faucet.solana.com.';
+  if (/Not enough|24 h|limit reached|empty right now|used up/i.test(m)) return m;
+  if (/429/.test(m)) return 'The network is busy right now. Please try again in a minute.';
+  if (/insufficient|lamports|custom program error: 0x1\b|InvalidAccountForFee|AccountNotFound/i.test(m)) return 'Not enough balance for this transfer plus the small network fee. Tap “Get free test tokens” first.';
+  if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return 'No connection. Check your internet and try again.';
+  if (/relay HTTP|relay offline/i.test(m)) return 'The message server isn’t answering. Please try again shortly.';
+  if (/blockhash/i.test(m)) return 'The network was slow — please try again.';
+  return m; };
 function qrSvg(text) { try { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } catch (_) { return '<span class="mut">QR too large</span>'; } }
+
+// ── tooltips: "?" bubbles (text lives in the DOM so auto-translate covers it) ──
+(() => {
+  const tip = $('tip'); let cur = null;
+  const hide = () => { tip.style.display = 'none'; cur = null; };
+  const showFor = (q) => {
+    if (cur === q) return hide(); cur = q; tip.innerHTML = q.querySelector('i').innerHTML; tip.style.display = 'block';
+    const r = q.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+    tip.style.top = (r.bottom + h + 14 < innerHeight ? r.bottom + 8 : Math.max(8, r.top - h - 8)) + 'px';
+  };
+  document.addEventListener('click', (e) => { const q = e.target.closest && e.target.closest('.q'); if (q) { e.preventDefault(); e.stopPropagation(); showFor(q); } else hide(); }, true);
+  document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('q')) { e.preventDefault(); showFor(e.target); } if (e.key === 'Escape') hide(); });
+  addEventListener('scroll', hide, { passive: true });
+})();
 
 // ── state ──
 function load() { try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (_) { S = null; } if (S && S.sk) unlock(); }
 function fresh(skStr, solSecret) {
   const sk = skStr ? V.secretFrom(skStr) : V.rnd(32), kp = solSecret ? V.parseSolanaSecret(solSecret) : V.edKeypair(V.rnd(32));
-  S = { v: 1, sk: V.secretOf(sk), sol: V.b58enc(kp.secretKey), contacts: {}, msgs: {}, cheques: [], cursor: 0, created: Date.now() };
+  S = { v: 1, sk: V.secretOf(sk), sol: V.b58enc(kp.secretKey), contacts: {}, msgs: {}, cheques: [], cursor: 0, created: Date.now(), name: '', prog: {} };
   save(); unlock();
 }
 function unlock() {
   const sk = V.secretFrom(S.sk); KP = V.parseSolanaSecret(S.sol); ID = { sk, pk: V.pubFromPriv(sk) };
-  ME = V.myContact(sk); S.contacts ||= {}; S.msgs ||= {}; S.cheques ||= []; S.cursor ||= 0;
-  V.dirPut(ME.meta).then((r) => { if (r.id !== ME.id) console.warn('dir id mismatch'); S.dirOk = true; save(); }).catch(() => {});
+  ME = V.myContact(sk); S.contacts ||= {}; S.msgs ||= {}; S.cheques ||= []; S.cursor ||= 0; S.prog ||= {}; S.name ||= '';
+  V.dirPut(ME.meta).then(() => { S.dirOk = true; save(); }).catch(() => {});
 }
+const mark = (k) => { if (S && !S.prog[k]) { S.prog[k] = Date.now(); save(); } };
 
 // ── navigation ──
 function show(v) {
-  if (!S) v = 'start';
+  if (!S && v !== 'invite') v = 'start';
   document.querySelectorAll('.view').forEach((e) => e.classList.toggle('on', e.id === 'v-' + v));
   document.querySelectorAll('nav.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
-  $('dotChat').style.display = 'none';
+  if (v === 'chat') $('dotChat').style.display = 'none';
   document.querySelector('nav.tabs').style.display = S ? '' : 'none';
   if (v === 'wallet') renderWallet(); if (v === 'chat') renderChat(); if (v === 'private') renderCheques(); if (v === 'keys') renderKeys();
   window.scrollTo(0, 0);
 }
-document.querySelectorAll('nav.tabs button').forEach((b) => b.onclick = () => show(b.dataset.v));
+document.querySelectorAll('nav.tabs button').forEach((b) => b.onclick = () => { if (b.dataset.v !== 'chat') room = null; show(b.dataset.v); });
 
 // ── onboarding ──
-$('bCreate').onclick = () => { fresh(); toast('Vault created on this device'); afterLogin(); };
+$('bCreate').onclick = () => { fresh(); toast('Your vault is ready'); afterLogin(); };
 $('impFile').onchange = async (e) => { const f = e.target.files[0]; if (f) $('impId').value = await f.text(); };
 $('bImport').onclick = () => {
   try {
     const t = $('impId').value.trim(), sol = $('impSol').value.trim();
-    if (t.startsWith('{')) { const b = JSON.parse(t); if (b.app !== 'valknet' || !b.sk || !b.sol) throw new Error('not a ValkNet backup'); fresh(b.sk, b.sol); Object.assign(S, { contacts: b.contacts || {}, msgs: b.msgs || {}, cheques: b.cheques || [] }); save(); }
+    if (t.startsWith('{')) { const b = JSON.parse(t); if (b.app !== 'valknet' || !b.sk || !b.sol) throw new Error('That doesn’t look like a ValkNet backup file'); fresh(b.sk, b.sol); Object.assign(S, { contacts: b.contacts || {}, msgs: b.msgs || {}, cheques: b.cheques || [], name: b.name || '', prog: b.prog || {} }); save(); }
     else if (t.startsWith('valk-sk:')) fresh(t, sol || null);
     else if (!t && sol) fresh(null, sol);
-    else throw new Error('Paste a backup JSON or a valk-sk:… secret');
+    else throw new Error('Paste a backup file’s contents or a key that starts with valk-sk:');
     afterLogin();
   } catch (e) { set($('impOut'), esc(e.message), 'bad'); }
 };
-function afterLogin() { show(location.hash.startsWith('#c=') ? 'chat' : 'wallet'); startPoll(); handleHash(); }
+$('bToRestore').onclick = () => { show('start'); const d = document.querySelector('#v-start details'); if (d) { d.open = true; d.scrollIntoView(); } };
+function afterLogin() { show('wallet'); startPoll(); if (!consumeLink()) { const p = S.prog; if (!p.welcomed) { p.welcomed = Date.now(); save(); } } }
+// An invited visitor (opened a friend's link without a vault): one tap creates the vault, grabs free tokens and opens the chat.
+$('bJoin').onclick = async (e) => {
+  e.target.disabled = true; const out = $('joinOut'); set(out, spin('Creating your vault…'), 'mut');
+  try {
+    fresh(); startPoll(); show('wallet');
+    getTokens(null, null, true).catch(() => {});
+    consumeLink();
+  } catch (er) { set(out, esc(errMsg(er)), 'bad'); e.target.disabled = false; }
+};
+
+// ── getting-started checklist ──
+function steps() {
+  const hasValk = S.lastBal && BigInt(S.lastBal.valk) > 0n;
+  return [
+    { k: 'vault', done: true, t: 'Create your wallet', d: 'Done — it lives only on this device.' },
+    { k: 'tokens', done: !!S.prog.tokens || hasValk, t: 'Get free test tokens', d: 'Practice VALK + a little SOL for fees. One tap.', btn: 'Get tokens', act: () => getTokens($('bFaucet'), $('walOut')) },
+    { k: 'pay', done: !!S.prog.pay || S.cheques.some((c) => c.status === 'claimed'), t: 'Send a private payment', d: 'Pay a friend — or try it on yourself first.', btn: 'Try it', act: () => paySelf() },
+    { k: 'chat', done: !!S.prog.chat, t: 'Start an encrypted chat', d: 'Invite a friend, or message yourself to see how it works.', btn: 'Open chat', act: () => { room = null; show('chat'); } },
+  ];
+}
+function renderChecklist() {
+  const st = steps(), n = st.filter((x) => x.done).length, nextIdx = st.findIndex((x) => !x.done);
+  $('checkCount').textContent = `${n} / ${st.length}`; $('checkBar').style.width = (n / st.length * 100) + '%';
+  $('checkList').innerHTML = st.map((x, i) => `<li class="${x.done ? 'done' : ''}${i === nextIdx ? ' next' : ''}"><span class="ck">${x.done ? '✓' : i + 1}</span><div class="t"><b>${esc(x.t)}</b><small>${esc(x.d)}</small></div>${!x.done && i === nextIdx ? `<button class="sm pri" data-step="${i}">${esc(x.btn)}</button>` : ''}</li>`).join('');
+  $('checkList').querySelectorAll('[data-step]').forEach((b) => b.onclick = () => st[+b.dataset.step].act());
+  const all = n === st.length; $('checkCard').style.display = all && S.prog.checkHidden ? 'none' : '';
+  if (all && !S.prog.checkHidden) { S.prog.checkHidden = Date.now(); save(); }
+  $('dotKeys').style.display = all && !S.prog.backup ? 'block' : 'none';
+}
 
 // ── wallet ──
 async function refreshBal() {
   $('lExplorer').href = V.explorerAddr(KP.address);
-  try { const b = await V.getBalances(KP.address); $('balSol').textContent = fmt(b.lamports); $('balValk').textContent = fmt(b.valk, b.decimals); S.lastBal = { sol: String(b.lamports), valk: String(b.valk) }; save(); }
-  catch (e) { if (S.lastBal) { $('balSol').textContent = fmt(S.lastBal.sol); $('balValk').textContent = fmt(S.lastBal.valk); } set($('walOut'), 'Offline or RPC unavailable — showing last known balance.', 'mut'); }
+  try { const b = await V.getBalances(KP.address); $('balSol').textContent = fmt(b.lamports); $('balValk').textContent = fmt(b.valk, b.decimals); S.lastBal = { sol: String(b.lamports), valk: String(b.valk) }; save(); renderChecklist(); }
+  catch (e) { if (S.lastBal) { $('balSol').textContent = fmt(S.lastBal.sol); $('balValk').textContent = fmt(S.lastBal.valk); } set($('walOut'), 'You appear to be offline — showing your last known balance.', 'mut'); }
 }
 let sendMode = 'stealth', rcvMode = 'contact';
 function renderWallet() {
-  refreshBal(); fillContactSelect();
-  $('sendStealthHint').style.display = sendMode === 'stealth' ? '' : 'none'; $('memo').style.display = sendMode === 'stealth' ? '' : 'none';
-  $('asset').disabled = sendMode === 'stealth'; if (sendMode === 'stealth') $('asset').value = 'valk';
-  $('toLbl').textContent = sendMode === 'stealth' ? 'Recipient contact' : 'Recipient';
-  $('toAddr').placeholder = sendMode === 'stealth' ? 'or paste a contact link / valk-stealth-pq:…' : 'Solana address';
-  $('toContact').style.display = sendMode === 'stealth' ? '' : 'none';
-  const v = rcvMode === 'contact' ? linkFor(ME.id) : KP.address;
-  $('rcvLbl').textContent = rcvMode === 'contact' ? 'Your private-payment contact link (stealth meta-address). Senders derive a new one-time address for every payment.' : 'Your public Solana devnet address. Payments here are linkable on-chain.';
+  renderChecklist(); refreshBal(); fillContactSelect();
+  const st = sendMode === 'stealth';
+  $('sendStealthHint').style.display = st ? '' : 'none'; $('sendPublicHint').style.display = st ? 'none' : ''; $('memo').style.display = st ? '' : 'none'; $('bPaySelf').style.display = st ? '' : 'none';
+  $('asset').disabled = st; if (st) $('asset').value = 'valk';
+  $('toLbl').textContent = st ? 'Who gets it?' : 'Recipient wallet address';
+  $('toAddr').placeholder = st ? '…or paste a friend’s ValkNet link' : 'Solana wallet address';
+  $('toContact').style.display = st ? '' : 'none';
+  const v = rcvMode === 'contact' ? inviteLink() : KP.address;
+  $('rcvLbl').textContent = rcvMode === 'contact' ? 'Share this link or QR. Each payment goes to a fresh one-time address, so nobody can link payments to you.' : 'Your regular wallet address. Payments to it are visible to everyone on the blockchain.';
   $('rcvVal').textContent = v; $('rcvQr').innerHTML = qrSvg(v);
+  $('reqBox').style.display = rcvMode === 'contact' ? '' : 'none';
+  renderPayReq();
 }
 function fillContactSelect() {
-  const sel = $('toContact'), cur = sel.value; sel.innerHTML = '<option value="">— choose a contact —</option>';
-  Object.entries(S.contacts).forEach(([id, c]) => { const o = document.createElement('option'); o.value = id; o.textContent = (c.name || 'Contact') + ' · ' + c.fp; sel.appendChild(o); });
+  const sel = $('toContact'), cur = sel.value; sel.innerHTML = '<option value="">— choose a friend —</option>';
+  Object.entries(S.contacts).filter(([, c]) => c.meta).forEach(([id, c]) => { const o = document.createElement('option'); o.value = id; o.textContent = (c.name || 'Friend') + ' · ' + c.fp; sel.appendChild(o); });
   sel.value = cur;
 }
 document.querySelectorAll('#sendMode button').forEach((b) => b.onclick = () => { sendMode = b.dataset.m; document.querySelectorAll('#sendMode button').forEach((x) => x.classList.toggle('on', x === b)); renderWallet(); });
 document.querySelectorAll('#rcvMode button').forEach((b) => b.onclick = () => { rcvMode = b.dataset.m; document.querySelectorAll('#rcvMode button').forEach((x) => x.classList.toggle('on', x === b)); renderWallet(); });
 $('bRcvCopy').onclick = () => copy($('rcvVal').textContent);
-$('bRcvShare').onclick = () => rcvMode === 'contact' ? share('Pay me privately or chat with me on ValkNet (devnet alpha)', linkFor(ME.id)) : copy(KP.address);
+$('bRcvShare').onclick = () => rcvMode === 'contact' ? share('Message me or pay me privately on ValkNet (practice network)', inviteLink()) : copy(KP.address);
 $('bRefresh').onclick = () => { set($('walOut'), ''); refreshBal(); };
-$('bAirdrop').onclick = async () => { // the public devnet RPC faucet is closed (HTTP 410) → official web faucet
-  await copy(KP.address); window.open('https://faucet.solana.com/', '_blank', 'noopener');
-  set($('walOut'), 'Your address is copied. Paste it at <a href="https://faucet.solana.com/" target="_blank" rel="noopener">faucet.solana.com ↗</a> (network: devnet), then press ↻ Refresh.', 'mut');
-};
-$('bFaucet').onclick = async (e) => {
-  e.target.disabled = true; set($('walOut'), spin('Requesting test VALK from the ValkNet devnet faucet…'));
-  try { const r = await V.requestFaucet(KP); set($('walOut'), `✔ Received ${fmt(r.amount)} test VALK · ${txLink(r.signature)}`, 'ok'); refreshBal(); }
-  catch (er) { const m = String(er.message || er); set($('walOut'), esc(/0\.0025|devnet SOL/.test(m) ? m : errMsg(er)) + (/SOL/.test(m) ? ' <a href="https://faucet.solana.com/" target="_blank" rel="noopener">faucet.solana.com ↗</a>' : ''), 'bad'); }
-  e.target.disabled = false;
-};
+$('bAirdrop').onclick = async () => { await copy(KP.address); window.open('https://faucet.solana.com/', '_blank', 'noopener'); set($('walOut'), 'Your address is copied. Paste it at <a href="https://faucet.solana.com/" target="_blank" rel="noopener">faucet.solana.com ↗</a> (choose “devnet”), then tap Refresh.', 'mut'); };
+
+/** Free test tokens: fee-sponsored (needs 0 SOL). Falls back to the user-pays tap if sponsoring is used up and the user has some SOL. */
+async function getTokens(btn, out, quiet) {
+  if (btn) btn.disabled = true; if (out) set(out, spin('Getting your free test tokens… (about 10 seconds)'), 'mut');
+  try {
+    let r;
+    try { r = await V.requestSponsored(KP); }
+    catch (e) {
+      if (e.code !== 'SPONSOR_OUT') throw e;
+      const b = await V.getBalances(KP.address); if (b.lamports < 2500000n) throw new Error('Free fee sponsoring is used up for today. Get a little practice SOL at faucet.solana.com (tap “Need more practice SOL?”), then try again.');
+      r = await V.requestFaucet(KP);
+    }
+    mark('tokens'); if (out) set(out, `✔ You received ${fmt(r.amount)} free test VALK${r.sponsored ? ' and a little SOL for fees' : ''}. ${txLink(r.signature)}`, 'ok'); else toast('Free test tokens received'); refreshBal();
+  } catch (er) { if (out) set(out, esc(errMsg(er)), 'bad'); else toast(errMsg(er)); throw er; }
+  finally { if (btn) btn.disabled = false; }
+}
+$('bFaucet').onclick = () => getTokens($('bFaucet'), $('walOut')).catch(() => {});
+
 async function resolveContact(input) {
-  const s = String(input || '').trim(); if (!s) throw new Error('Choose or paste a contact');
+  const s = String(input || '').trim(); if (!s) throw new Error('Choose a friend or paste their ValkNet link');
   if (s.startsWith('valk-stealth-pq:')) return V.parseContact(s);
-  const m = /(?:#c=|^)([0-9a-f]{32})$/.exec(s); if (m) { if (S.contacts[m[1]]) return V.parseContact(S.contacts[m[1]].meta); return V.dirGet(m[1]); }
-  throw new Error('Unrecognised contact (expected a ValkNet link, id or valk-stealth-pq:…)');
+  const l = V.parseLink(s.includes('#') ? s.slice(s.indexOf('#')) : '#c=' + s.replace(/^.*[=\/]/, ''));
+  const id = l ? l.id : (/^[0-9a-f]{32}$/.test(s) ? s : null);
+  if (id) { if (id === ME.id) return V.parseContact(ME.meta); if (S.contacts[id] && S.contacts[id].meta) return V.parseContact(S.contacts[id].meta); return V.dirGet(id); }
+  throw new Error('That doesn’t look like a ValkNet link. Ask your friend to share their invite link from the Chat tab.');
+}
+async function doSend(c, amt, memo, out) {
+  set(out, spin('Creating a one-time address and sending… (about 10 seconds)'), 'mut');
+  const r = await V.stealthSend(KP, c.meta, amt, memo);
+  let delivered = false;
+  try { await V.sendEnvelope({ k: 'cheque', note: r.note, f: ME.id, ts: Date.now() }, ID.sk, c); delivered = true; } catch (_) {}
+  const self = c.id === ME.id;
+  if (!self) { if (!S.contacts[c.id]) S.contacts[c.id] = { meta: c.meta, name: '', fp: c.fp, added: Date.now() }; pushMsg(c.id, { dir: 'out', k: 'cheque', text: `You sent ${fmt(amt)} VALK privately`, sig: r.signature, ts: Date.now() }); }
+  mark('pay');
+  set(out, `✔ Sent ${fmt(amt)} VALK privately. ${txLink(r.signature)}<br>` + (self ? 'It will appear in your <b>Inbox</b> in a few seconds — tap Claim there.' : delivered ? 'Your friend was notified with an encrypted note.' : '<span class="bad">We couldn’t reach the message server. Copy this note and send it to them yourself:</span>') +
+    (delivered ? '' : `<div class="box mono" style="margin-top:6px">${esc(r.note)}</div>`), 'ok');
+  if (self) setTimeout(() => pollOnce(true), 2500);
+  refreshBal(); return r;
 }
 $('bSend').onclick = async (e) => {
   const out = $('sendOut'); if (busy) return; busy = true; e.target.disabled = true;
   try {
-    const amt = V.toBase($('amt').value || '', 9); if (BigInt(amt) <= 0n) throw new Error('Enter an amount');
+    const amt = V.toBase($('amt').value || '', 9); if (BigInt(amt) <= 0n) throw new Error('Enter an amount first');
     if (sendMode === 'public') {
-      const to = $('toAddr').value.trim(); if (!V.isSolAddr(to)) throw new Error('Enter a valid Solana address');
-      set(out, spin('Signing on device and sending…'));
+      const to = $('toAddr').value.trim(); if (!V.isSolAddr(to)) throw new Error('Paste a valid Solana wallet address');
+      set(out, spin('Sending…'), 'mut');
       const sig = $('asset').value === 'sol' ? await V.sendSol(KP, to, amt) : await V.sendValkPublic(KP, to, amt);
-      set(out, `✔ Sent ${esc($('amt').value)} ${$('asset').value.toUpperCase()} · ${txLink(sig)}`, 'ok');
-    } else {
-      const c = await resolveContact($('toAddr').value.trim() || $('toContact').value);
-      set(out, spin('Deriving one-time address, signing and funding on devnet…'));
-      const r = await V.stealthSend(KP, c.meta, amt, $('memo').value.trim());
-      let delivered = false;
-      try { await V.sendEnvelope({ k: 'cheque', note: r.note, f: ME.id, ts: Date.now() }, ID.sk, c); delivered = true; } catch (_) {}
-      if (!S.contacts[c.id]) S.contacts[c.id] = { meta: c.meta, name: '', fp: c.fp, added: Date.now() };
-      pushMsg(c.id, { dir: 'out', k: 'cheque', text: `Sent ${fmt(amt)} VALK privately`, sig: r.signature, ts: Date.now() });
-      set(out, `✔ Stealth payment of ${esc($('amt').value)} VALK to one-time address <span class="mono">${r.address.slice(0, 10)}…</span> · ${txLink(r.signature)}<br>` +
-        (delivered ? 'Encrypted cheque delivered to the recipient’s mailbox.' : '<span class="bad">Relay unreachable: copy the cheque below and send it yourself.</span>') +
-        `<div class="box mono" style="margin-top:6px">${esc(r.note)}</div>`, 'ok');
-    }
-    $('amt').value = ''; $('memo').value = ''; refreshBal();
+      mark('pay'); set(out, `✔ Sent ${esc($('amt').value)} ${$('asset').value.toUpperCase()}. ${txLink(sig)}`, 'ok');
+    } else { const c = await resolveContact($('toAddr').value.trim() || $('toContact').value); await doSend(c, amt, $('memo').value.trim(), out); }
+    $('amt').value = ''; $('memo').value = ''; if (pending && pending.type === 'pay') { pending = null; renderPayReq(); } refreshBal();
   } catch (er) { set(out, esc(errMsg(er)), 'bad'); }
-  busy = false; e.target.disabled = false;
+  busy = false; e.target.disabled = false; renderChecklist();
 };
+async function paySelf() {
+  show('wallet'); sendMode = 'stealth'; renderWallet(); $('sendCard').scrollIntoView({ behavior: 'smooth' });
+  const b = await V.getBalances(KP.address).catch(() => null);
+  if (b && b.valk < 1000000000n) { set($('sendOut'), 'You need some test tokens first — tap “Get free test tokens” above.', 'bad'); return; }
+  if (b && b.lamports < 5200000n) { set($('sendOut'), 'You need a little SOL for fees — tap “Get free test tokens” (it includes some).', 'bad'); return; }
+  if (busy) return; busy = true;
+  try { await doSend(V.parseContact(ME.meta), '1000000000', 'test payment to myself', $('sendOut')); } catch (er) { set($('sendOut'), esc(errMsg(er)), 'bad'); }
+  busy = false; renderChecklist();
+}
+$('bPaySelf').onclick = paySelf;
+
+// ── payment requests (#pay=…) ──
+$('bReqMake').onclick = () => {
+  try {
+    const a = $('reqAmt').value.trim(); if (a) V.toBase(a);
+    const link = V.makeLink(origin(), { type: 'pay', id: ME.id, name: myName(), amount: a, memo: $('reqMemo').value });
+    set($('reqOut'), `<div class="box mono">${esc(link)}</div><div class="row"><button class="sm" id="reqCopy">Copy</button><button class="sm pri" id="reqShare">Share…</button></div>`);
+    $('reqCopy').onclick = () => copy(link); $('reqShare').onclick = () => share(`Please pay ${a ? a + ' VALK ' : ''}privately on ValkNet (practice network)`, link);
+  } catch (e) { set($('reqOut'), 'Enter a valid amount, like 5 or 2.5', 'bad'); }
+};
+function renderPayReq() {
+  const c = $('payReq'); if (!pending || pending.type !== 'pay') { c.style.display = 'none'; return; }
+  c.style.display = ''; const who = pending.name ? esc(pending.name) : 'A friend';
+  $('payReqText').innerHTML = `<b>${who}</b> asks for ${pending.amount ? '<b>' + esc(pending.amount) + ' VALK</b>' : 'a payment'}${pending.memo ? ' — “' + esc(pending.memo) + '”' : ''}.<div class="mut" style="margin-top:4px">It will be sent privately. Nothing leaves your wallet until you tap Send.</div>`;
+}
+$('bPayReqGo').onclick = async () => {
+  try {
+    const c = await resolveContact(pending.id); sendMode = 'stealth'; renderWallet();
+    $('toContact').value = ''; $('toAddr').value = pending.id; if (pending.amount) $('amt').value = pending.amount; if (pending.memo) $('memo').value = pending.memo;
+    $('sendCard').scrollIntoView({ behavior: 'smooth' }); set($('sendOut'), `Ready to pay ${esc(pending.name || 'your friend')} — check the amount and tap Send.`, 'mut');
+  } catch (e) { toast(errMsg(e)); }
+};
+$('bPayReqX').onclick = () => { pending = null; renderPayReq(); };
 
 // ── private inbox ──
 function addCheque(noteText, from) {
@@ -136,25 +242,26 @@ function addCheque(noteText, from) {
 }
 function renderCheques() {
   $('dotPriv').style.display = 'none';
-  const L = $('chqList'); if (!S.cheques.length) { L.innerHTML = '<div class="mut">No private payments yet. Share your contact link to receive one.</div>'; return; }
-  L.innerHTML = S.cheques.map((c, i) => `<div class="it" style="cursor:default"><div class="av">ᛉ</div><div class="nm"><b>${fmt(c.amount)} VALK ${c.status === 'claimed' ? '<span class="ok">· claimed</span>' : ''}</b>
-    <small>${c.from && S.contacts[c.from] ? esc(S.contacts[c.from].name || S.contacts[c.from].fp) + ' · ' : ''}one-time <span class="mono">${c.address.slice(0, 12)}…</span>${c.memo ? ' · “' + esc(c.memo) + '”' : ''}</small>
-    <small id="chqb${i}"></small></div>${c.status !== 'claimed' ? `<button class="sm" data-claim="${i}">Claim</button>` : `<a class="sm" href="${V.explorerAddr(c.address)}" target="_blank" rel="noopener">↗</a>`}</div>`).join('');
-  S.cheques.forEach((c, i) => { if (c.status !== 'claimed') V.getBalances(c.address, c.mint || V.VALK_MINT).then((b) => { const el = $('chqb' + i); if (el) el.textContent = `on-chain: ${fmt(b.valk)} VALK · ${fmt(b.lamports)} SOL gas`; }).catch(() => {}); });
+  const L = $('chqList');
+  if (!S.cheques.length) { L.innerHTML = '<div class="empty"><b>Nothing here yet</b>When someone pays you privately it appears automatically. Want to see it work?<div class="row"><button class="sm" id="emptyTry">Pay myself 1 VALK</button><button class="sm ghost" id="emptyShare">Share my link</button></div></div>'; $('emptyTry').onclick = paySelf; $('emptyShare').onclick = () => share('Pay me privately on ValkNet (practice network)', inviteLink()); return; }
+  L.innerHTML = S.cheques.map((c, i) => `<div class="it" style="cursor:default"><div class="av">ᛉ</div><div class="nm"><b>${fmt(c.amount)} VALK ${c.status === 'claimed' ? '<span class="ok">· in your wallet</span>' : ''}</b>
+    <small>${c.from && S.contacts[c.from] ? esc(S.contacts[c.from].name || S.contacts[c.from].fp) + ' · ' : ''}${c.memo ? '“' + esc(c.memo) + '” · ' : ''}${new Date(c.ts).toLocaleDateString()}</small>
+    <small id="chqb${i}"></small></div>${c.status !== 'claimed' ? `<button class="sm pri" data-claim="${i}">Claim</button>` : `<a class="sm" href="${V.explorerAddr(c.address)}" target="_blank" rel="noopener">↗</a>`}</div>`).join('');
+  S.cheques.forEach((c, i) => { if (c.status !== 'claimed') V.getBalances(c.address, c.mint || V.VALK_MINT).then((b) => { const el = $('chqb' + i); if (el) el.textContent = b.valk > 0n ? 'Waiting for you on the blockchain ✓' : 'Waiting for the payment to confirm…'; }).catch(() => {}); });
   L.querySelectorAll('[data-claim]').forEach((b) => b.onclick = () => claim(+b.dataset.claim, b));
 }
 async function claim(i, btn) {
-  const c = S.cheques[i]; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>';
-  try { const txs = await V.stealthClaim(V.edKeypair(V.b58dec(c.seed)), KP.address, c.mint || V.VALK_MINT); c.status = 'claimed'; c.claimTxs = txs; save(); toast('Claimed into your wallet'); renderCheques(); refreshBal(); }
+  const c = S.cheques[i]; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Claiming';
+  try { const txs = await V.stealthClaim(V.edKeypair(V.b58dec(c.seed)), KP.address, c.mint || V.VALK_MINT); c.status = 'claimed'; c.claimTxs = txs; mark('pay'); save(); toast('Done — the money is in your wallet'); renderCheques(); refreshBal(); }
   catch (e) { toast(errMsg(e)); btn.disabled = false; btn.textContent = 'Claim'; }
 }
 $('bScan').onclick = () => pollOnce(true);
 $('bChqOpen').onclick = () => {
   try {
     let t = $('chqIn').value.trim(), from = null;
-    if (t.startsWith(V.PQ_MAGIC) || t.startsWith('ᚹᚨᛚᚲ')) { const o = V.openEnvelope(t, ID.sk); if (o.body.k !== 'cheque') throw new Error('This envelope is a chat message, not a cheque'); t = o.body.note; from = o.body.f; }
-    const added = addCheque(t, from); set($('chqOut'), added ? '✔ Cheque is yours — the one-time key was derived on this device.' : 'Already in your inbox.', 'ok'); renderCheques();
-  } catch (e) { set($('chqOut'), esc(e.message), 'bad'); }
+    if (t.startsWith(V.PQ_MAGIC) || t.startsWith('ᚹᚨᛚᚲ')) { const o = V.openEnvelope(t, ID.sk); if (o.body.k !== 'cheque') throw new Error('That is a chat message, not a payment note'); t = o.body.note; from = o.body.f; }
+    const added = addCheque(t, from); set($('chqOut'), added ? '✔ This payment is yours. Tap Claim above to move it into your wallet.' : 'This payment is already in your list.', 'ok'); renderCheques();
+  } catch (e) { set($('chqOut'), 'This note isn’t for you (or it’s damaged): ' + esc(e.message), 'bad'); }
 };
 
 // ── chat ──
@@ -162,22 +269,25 @@ function pushMsg(cid, m) { (S.msgs[cid] ||= []).push(m); if (S.msgs[cid].length 
 function renderChat() {
   if (room) return renderRoom();
   $('chatHome').style.display = ''; $('chatRoom').style.display = 'none';
-  const link = linkFor(ME.id); $('myLink').textContent = link; $('myFp').textContent = ME.fp; $('myQr').innerHTML = qrSvg(link);
+  const link = inviteLink(); $('myLink').textContent = link; $('myFp').textContent = ME.fp; $('myQr').innerHTML = qrSvg(link); $('myName').value = S.name || '';
   const L = $('convList'), ids = Object.keys(S.contacts).sort((a, b) => lastTs(b) - lastTs(a));
-  L.innerHTML = ids.length ? ids.map((id) => { const c = S.contacts[id], last = (S.msgs[id] || []).slice(-1)[0];
-    return `<div class="it" data-room="${id}"><div class="av notranslate" translate="no">${esc(c.fp.slice(0, 1))}</div><div class="nm"><b>${esc(c.name || 'Contact')} <span class="rn" style="font-size:12px">${esc(c.fp)}</span>${c.unread ? ' <span class="pill">' + c.unread + ' new</span>' : ''}</b><small>${last ? esc((last.dir === 'out' ? 'You: ' : '') + last.text) : 'No messages yet'}</small></div></div>`; }).join('')
-    : '<div class="mut">No contacts yet. Add one with their link, or share yours.</div>';
+  L.innerHTML = ids.length ? ids.map((id) => { const c = S.contacts[id], last = (S.msgs[id] || []).slice(-1)[0], me = id === ME.id;
+    return `<div class="it" data-room="${id}"><div class="av notranslate" translate="no">${esc((c.name || c.fp).slice(0, 1).toUpperCase())}</div><div class="nm"><b>${esc(c.name || 'Friend')} <span class="rn" style="font-size:12px">${me ? '' : esc(c.fp)}</span>${c.unread ? ' <span class="pill">' + c.unread + ' new</span>' : ''}</b><small>${last ? esc((last.dir === 'out' ? 'You: ' : '') + last.text) : 'No messages yet'}</small></div></div>`; }).join('') +
+    (S.contacts[ME.id] ? '' : '<div class="empty" style="padding:6px"><button class="sm ghost" id="chatSelf">Try it: message myself</button></div>')
+    : '<div class="empty"><b>No chats yet</b>Share your invite link above — or message yourself to see how it works.<div class="row"><button class="sm" id="chatSelf">Message myself</button></div></div>';
   L.querySelectorAll('[data-room]').forEach((e) => e.onclick = () => { room = e.dataset.room; renderRoom(); });
+  const sb = $('chatSelf'); if (sb) sb.onclick = () => { selfContact(); room = ME.id; renderRoom(); };
 }
 const lastTs = (id) => ((S.msgs[id] || []).slice(-1)[0] || {}).ts || S.contacts[id].added || 0;
+function selfContact() { if (!S.contacts[ME.id]) { S.contacts[ME.id] = { meta: ME.meta, name: 'Me (test)', fp: ME.fp, added: Date.now(), unread: 0 }; save(); } }
 function renderRoom() {
   const c = S.contacts[room]; if (!c) { room = null; return renderChat(); }
   c.unread = 0; save();
   $('chatHome').style.display = 'none'; $('chatRoom').style.display = '';
-  $('roomName').textContent = c.name || 'Contact'; $('roomFp').textContent = c.fp;
+  $('roomName').textContent = c.name || 'Friend'; $('roomFp').textContent = room === ME.id ? '' : c.fp;
   const conv = $('conv'), ms = S.msgs[room] || [];
-  conv.innerHTML = ms.length ? ms.map((m) => `<div class="msg ${m.dir}${m.k === 'cheque' ? ' cheque' : ''}">${m.k === 'cheque' ? 'ᛉ ' : ''}${esc(m.text)}<small>${new Date(m.ts).toLocaleString()}${m.sig ? ' · <a href="' + V.explorerTx(m.sig) + '" target="_blank" rel="noopener">tx ↗</a>' : ''}${m.unverified ? ' · <span class="bad">unverified sender</span>' : ''}</small></div>`).join('')
-    : '<div class="mut">Messages are end-to-end encrypted on this device with X25519 + ML-KEM-768 before they reach the relay.</div>';
+  conv.innerHTML = ms.length ? ms.map((m) => `<div class="msg ${m.dir}${m.k === 'cheque' ? ' cheque' : ''}">${m.k === 'cheque' ? 'ᛉ ' : ''}${esc(m.text)}<small>${new Date(m.ts).toLocaleString()}${m.sig ? ' · <a href="' + V.explorerTx(m.sig) + '" target="_blank" rel="noopener">view payment ↗</a>' : ''}${m.unverified ? ' · <span class="bad">couldn’t verify sender</span>' : ''}</small></div>`).join('')
+    : '<div class="empty"><b>Say hello 👋</b>Only you and ' + (room === ME.id ? 'you' : esc(c.name || 'your friend')) + ' can read this. Messages are scrambled on your device before they leave it.</div>';
   conv.scrollTop = conv.scrollHeight;
 }
 $('bBack').onclick = () => { room = null; renderChat(); };
@@ -185,21 +295,22 @@ $('bMsg').onclick = sendMsg; $('msgIn').onkeydown = (e) => { if (e.key === 'Ente
 async function sendMsg() {
   const t = $('msgIn').value.trim(); if (!t || !room) return; const c = S.contacts[room];
   $('roomState').innerHTML = spin('Encrypting…');
-  try { await V.sendEnvelope({ k: 'msg', b: t, f: ME.id, ts: Date.now() }, ID.sk, V.parseContact(c.meta)); pushMsg(room, { dir: 'out', k: 'msg', text: t, ts: Date.now() }); $('msgIn').value = ''; $('roomState').textContent = '✔ delivered to relay (ciphertext only)'; renderRoom(); }
+  try { await V.sendEnvelope({ k: 'msg', b: t, f: ME.id, ts: Date.now() }, ID.sk, V.parseContact(c.meta)); pushMsg(room, { dir: 'out', k: 'msg', text: t, ts: Date.now() }); mark('chat'); $('msgIn').value = ''; $('roomState').textContent = '✔ delivered (end-to-end encrypted)'; renderRoom(); }
   catch (e) { $('roomState').innerHTML = '<span class="bad">' + esc(errMsg(e)) + '</span>'; }
 }
-$('bPayContact').onclick = () => { sendMode = 'stealth'; show('wallet'); document.querySelectorAll('#sendMode button').forEach((x) => x.classList.toggle('on', x.dataset.m === 'stealth')); renderWallet(); $('toContact').value = room; $('toAddr').value = ''; $('amt').focus(); };
-$('bMyCopy').onclick = () => copy(linkFor(ME.id));
+$('bPayContact').onclick = () => { sendMode = 'stealth'; show('wallet'); renderWallet(); $('toContact').value = room; $('toAddr').value = ''; $('sendCard').scrollIntoView({ behavior: 'smooth' }); $('amt').focus(); };
+$('bMyCopy').onclick = () => copy(inviteLink());
 $('bMyFull').onclick = () => copy(ME.meta);
-$('bMyShare').onclick = () => share('Chat with me or pay me privately on ValkNet (devnet alpha)', linkFor(ME.id));
+$('bMyShare').onclick = () => share('Message me or pay me privately on ValkNet (practice network)', inviteLink());
+$('myName').oninput = (e) => { S.name = e.target.value.replace(/[<>]/g, '').slice(0, 24); save(); const l = inviteLink(); $('myLink').textContent = l; $('myQr').innerHTML = qrSvg(l); };
 async function addContact(input, name) {
-  const c = await resolveContact(input); if (c.id === ME.id) throw new Error('That is your own contact');
+  const c = await resolveContact(input); if (c.id === ME.id) throw new Error('That’s your own link');
   const ex = S.contacts[c.id]; S.contacts[c.id] = { meta: c.meta, name: name || (ex && ex.name) || '', fp: c.fp, added: (ex && ex.added) || Date.now(), unread: (ex && ex.unread) || 0 }; save();
   return c;
 }
 $('bAdd').onclick = async () => {
-  try { const c = await addContact($('addIn').value, $('addName').value.trim()); $('addIn').value = ''; $('addName').value = ''; set($('addOut'), '✔ Contact added · fingerprint <span class="rn">' + esc(c.fp) + '</span> — compare it with your contact out-of-band.', 'ok'); renderChat(); }
-  catch (e) { set($('addOut'), esc(e.message), 'bad'); }
+  try { const l = V.parseLink($('addIn').value.includes('#') ? $('addIn').value.slice($('addIn').value.indexOf('#')) : ''); const c = await addContact($('addIn').value, $('addName').value.trim() || (l && l.name)); $('addIn').value = ''; $('addName').value = ''; set($('addOut'), '✔ Added. Tap their name below to start chatting.', 'ok'); renderChat(); }
+  catch (e) { set($('addOut'), esc(errMsg(e)), 'bad'); }
 };
 if ('BarcodeDetector' in window && navigator.mediaDevices) {
   $('bQrScan').style.display = '';
@@ -208,9 +319,9 @@ if ('BarcodeDetector' in window && navigator.mediaDevices) {
     try {
       const st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }); v.srcObject = st; v.style.display = 'block'; await v.play();
       const det = new BarcodeDetector({ formats: ['qr_code'] }); const stop = () => { st.getTracks().forEach((t) => t.stop()); v.style.display = 'none'; };
-      const tick = async () => { if (v.style.display === 'none') return; try { const r = await det.detect(v); if (r[0]) { stop(); $('addIn').value = r[0].rawValue; toast('QR scanned'); return; } } catch (_) {} requestAnimationFrame(tick); };
+      const tick = async () => { if (v.style.display === 'none') return; try { const r = await det.detect(v); if (r[0]) { stop(); $('addIn').value = r[0].rawValue; toast('QR scanned — tap Add'); return; } } catch (_) {} requestAnimationFrame(tick); };
       tick(); setTimeout(stop, 60000);
-    } catch (e) { toast('Camera unavailable'); }
+    } catch (e) { toast('Camera isn’t available'); }
   };
 }
 
@@ -218,53 +329,65 @@ if ('BarcodeDetector' in window && navigator.mediaDevices) {
 async function handleItem(it) {
   let o; try { o = V.openEnvelope(it.data, ID.sk); } catch (_) { return; } // not for me / tampered → ignore
   const f = /^[0-9a-f]{32}$/.test(o.body.f || '') ? o.body.f : null; let cid = f, unverified = false;
-  if (f && !S.contacts[f]) { try { const c = await V.dirGet(f); if (V.verifySender(c, o.senderPub)) S.contacts[f] = { meta: c.meta, name: '', fp: c.fp, added: Date.now(), unread: 0 }; else unverified = true; } catch (_) { unverified = true; } }
-  else if (f && !V.verifySender(V.parseContact(S.contacts[f].meta), o.senderPub)) unverified = true;
+  const selfMsg = f === ME.id && V.eq(o.senderPub, ID.pk);
+  if (selfMsg) { selfContact(); cid = ME.id; }
+  else if (f && !S.contacts[f]) { try { const c = await V.dirGet(f); if (V.verifySender(c, o.senderPub)) S.contacts[f] = { meta: c.meta, name: '', fp: c.fp, added: Date.now(), unread: 0 }; else unverified = true; } catch (_) { unverified = true; } }
+  else if (f && S.contacts[f].meta && !V.verifySender(V.parseContact(S.contacts[f].meta), o.senderPub)) unverified = true;
   if (!cid || unverified) { cid = 'anon-' + V.fingerprint(o.senderPub); if (!S.contacts[cid]) S.contacts[cid] = { meta: '', name: 'Unknown sender', fp: V.fingerprint(o.senderPub), added: Date.now(), unread: 0 }; unverified = true; }
   const ts = Number(o.body.ts) || it.ts;
   if (o.body.k === 'cheque') {
-    let text; try { const n = V.parseNote(o.body.note); addCheque(o.body.note, cid); text = `Sent you ${fmt(n.amount)} VALK privately`; } catch (e) { text = 'Cheque could not be opened: ' + e.message; }
-    pushMsg(cid, { dir: 'in', k: 'cheque', text, ts, unverified });
-  } else pushMsg(cid, { dir: 'in', k: 'msg', text: String(o.body.b || '').slice(0, 4000), ts, unverified });
-  if (room !== cid) S.contacts[cid].unread = (S.contacts[cid].unread || 0) + 1;
+    let text; try { const n = V.parseNote(o.body.note); addCheque(o.body.note, cid); text = `Sent you ${fmt(n.amount)} VALK privately`; } catch (e) { text = 'A payment note arrived but couldn’t be opened'; }
+    if (!selfMsg) pushMsg(cid, { dir: 'in', k: 'cheque', text, ts, unverified });
+  } else { if (selfMsg) return true; pushMsg(cid, { dir: 'in', k: 'msg', text: String(o.body.b || '').slice(0, 4000), ts, unverified }); mark('chat'); }
+  if (room !== cid && !selfMsg) S.contacts[cid].unread = (S.contacts[cid].unread || 0) + 1;
   return true;
 }
 async function pollOnce(manual) {
   if (!S) return; let n = 0;
-  if (manual) $('scanState').innerHTML = spin('scanning');
+  if (manual) $('scanState').innerHTML = spin('checking');
   try {
     for (let guard = 0; guard < 10; guard++) {
       const r = await V.relayFetch(ME.mbox, S.cursor);
       for (const it of r.items) { if (await handleItem(it)) n++; S.cursor = Math.max(S.cursor, it.seq); }
       save(); if (r.items.length < 100) break;
     }
-    $('pollState').textContent = 'relay ✓ ' + new Date().toLocaleTimeString(); $('scanState').textContent = n ? n + ' new' : 'up to date';
-    if (n) { const v = document.querySelector('.view.on'); if (v && v.id === 'v-chat') renderChat(); else $('dotChat').style.display = 'block'; if (v && v.id === 'v-private') renderCheques(); }
-  } catch (e) { $('pollState').textContent = 'relay offline'; $('scanState').textContent = 'offline'; }
+    $('pollState').textContent = 'online ✓'; $('scanState').textContent = n ? n + ' new' : 'up to date';
+    if (n) { const v = document.querySelector('.view.on'); if (v && v.id === 'v-chat') renderChat(); else $('dotChat').style.display = 'block'; if (v && v.id === 'v-private') renderCheques(); renderChecklist(); }
+  } catch (e) { $('pollState').textContent = 'offline'; $('scanState').textContent = 'offline'; }
 }
 function startPoll() { clearInterval(pollT); pollOnce(); pollT = setInterval(() => { if (!document.hidden) pollOnce(); }, 5000); }
 
-// ── keys ──
-function renderKeys() { $('kAddr').textContent = KP.address; $('kVid').textContent = V.addrOf(ID.pk); $('kSk').textContent = S.sk; $('kSol').textContent = S.sol; }
+// ── backup / keys ──
+function renderKeys() { $('kAddr').textContent = KP.address; $('kVid').textContent = V.addrOf(ID.pk); $('kSk').textContent = S.sk; $('kSol').textContent = S.sol; $('dotKeys').style.display = 'none'; }
 $('bReveal').onclick = () => { const s = $('secrets'); s.style.display = s.style.display === 'none' ? '' : 'none'; };
 $('bBackup').onclick = () => {
-  const b = JSON.stringify({ app: 'valknet', network: 'devnet', v: 1, sk: S.sk, sol: S.sol, contacts: S.contacts, cheques: S.cheques, msgs: S.msgs, exported: new Date().toISOString() }, null, 1);
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'application/json' })); a.download = 'valknet-devnet-backup.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  const b = JSON.stringify({ app: 'valknet', network: 'devnet', v: 1, sk: S.sk, sol: S.sol, name: S.name, prog: S.prog, contacts: S.contacts, cheques: S.cheques, msgs: S.msgs, exported: new Date().toISOString() }, null, 1);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'application/json' })); a.download = 'valknet-backup.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); mark('backup'); toast('Backup saved — keep it somewhere safe');
 };
-$('bWipe').onclick = () => { if (!confirm('Erase all ValkNet keys, contacts and messages from this device? Without a backup they are gone forever.')) return; localStorage.removeItem(KEY); S = null; clearInterval(pollT); show('start'); };
+$('bWipe').onclick = () => { if (!confirm('Erase all ValkNet keys, friends and messages from this device? Without a backup they are gone forever.')) return; localStorage.removeItem(KEY); S = null; clearInterval(pollT); show('start'); };
 let deferred = null;
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; $('bInstall').style.display = ''; });
 $('bInstall').onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('bInstall').style.display = 'none'; };
 
-// ── deep links ──
-async function handleHash() {
-  const m = /^#c=([0-9a-f]{32})$/.exec(location.hash); if (!m || !S) return;
-  history.replaceState(null, '', location.pathname); show('chat');
-  if (m[1] === ME.id) return toast('This is your own contact link');
-  if (S.contacts[m[1]]) { room = m[1]; return renderRoom(); }
-  $('addIn').value = linkFor(m[1]); set($('addOut'), 'Add a nickname and press “Add” to save this contact.', 'mut'); $('addName').focus();
+// ── deep links: #c=<id>&n=<name> (invite) and #pay=<id>&a=<amount>&m=<memo> (payment request) ──
+function readHash() { const l = V.parseLink(location.hash); if (l) { pending = l; history.replaceState(null, '', location.pathname); } return l; }
+function showInvite(l) {
+  const who = l.name ? esc(l.name) : 'A friend';
+  $('invTitle').innerHTML = l.type === 'pay' ? `${who} requests a payment` : `${who} invited you to ValkNet`;
+  $('invSub').innerHTML = l.type === 'pay' ? `${l.amount ? 'Amount: <b>' + esc(l.amount) + ' VALK</b> (practice tokens). ' : ''}${l.memo ? '“' + esc(l.memo) + '”. ' : ''}Join to pay privately.` : 'Private chat and private payments. No phone number, no email, no account.';
+  $('bJoin').disabled = false; set($('joinOut'), ''); show('invite');
 }
-window.addEventListener('hashchange', handleHash);
+/** Returns true if a pending link was handled. */
+function consumeLink() {
+  const l = pending; if (!l || !S) return false;
+  if (l.id === ME.id) { pending = null; toast('That’s your own link'); return true; }
+  if (l.type === 'pay') { show('wallet'); renderPayReq(); toast('Payment request ready — review it below'); $('payReq').scrollIntoView({ behavior: 'smooth' }); return true; }
+  pending = null;
+  resolveContact(l.id).then(async (c) => { const ex = S.contacts[c.id]; S.contacts[c.id] = { meta: c.meta, name: (ex && ex.name) || l.name || '', fp: c.fp, added: (ex && ex.added) || Date.now(), unread: (ex && ex.unread) || 0 }; save(); room = c.id; show('chat'); toast('Chat with ' + (S.contacts[c.id].name || 'your friend') + ' is ready'); })
+    .catch((e) => { show('chat'); toast(errMsg(e)); });
+  return true;
+}
+window.addEventListener('hashchange', () => { if (readHash()) { if (S) consumeLink(); else showInvite(pending); } });
 
 // ── ambience: drifting runes ──
 (() => { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; const g = $('glyphs'), R = 'ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗᛚᛜᛞᛟ';
@@ -288,7 +411,7 @@ window.addEventListener('hashchange', handleHash);
 
 // ── boot ──
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
-load();
-if (S) afterLogin(); else show('start');
-globalThis.VALK_UI = { get state() { return S; }, pollOnce, show };
+load(); readHash();
+if (S) afterLogin(); else if (pending) showInvite(pending); else show('start');
+globalThis.VALK_UI = { get state() { return S; }, pollOnce, show, getTokens: () => getTokens($('bFaucet'), $('walOut')) };
 })();

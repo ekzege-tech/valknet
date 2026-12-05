@@ -3,7 +3,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 const url = process.argv[2] || 'http://127.0.0.1:8787/', pre = process.argv[3] || '/tmp/app', mobile = process.argv.includes('--mobile');
-const W = mobile ? 412 : 1280, H = mobile ? 915 : 1000, port = 9335 + (mobile ? 1 : 0);
+const W = mobile ? 390 : 1280, H = mobile ? 915 : 1000, port = 9335 + (mobile ? 1 : 0);
 const chrome = spawn('google-chrome', ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--no-proxy-server', `--user-data-dir=/tmp/vk-app-cdp-${port}-${Date.now()}`, `--remote-debugging-port=${port}`, 'about:blank'], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const errors = [];
