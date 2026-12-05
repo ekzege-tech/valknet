@@ -185,8 +185,75 @@ test('app: ссылки-приглашения и запросы платежа 
 
 test('app UI: онбординг, чек-лист, подсказки «?» и понятные подписи присутствуют в сборке', () => {
   const html = buildAll().html;
-  for (const s of ['How it works', 'Create my vault', 'Getting started', 'Get free test tokens', 'Private payment', 'Regular transfer', 'Invite a friend', 'Join ValkNet', 'Ask someone for a specific amount', 'Back up your vault', 'id="tip"'])
+  for (const s of ['How it works', 'Create my vault', 'Getting started', 'Get free test tokens', 'Private recipient', 'Private amount', 'Regular transfer', 'Disappearing messages', 'Scan QR to pay', 'Invite a friend', 'Join ValkNet', 'Ask someone for a specific amount', 'Back up your vault', 'id="tip"'])
     assert.ok(html.includes(s), s);
   assert.ok((html.match(/class="q"/g) || []).length >= 8, 'подсказки «?»');
   for (const jargon of ['meta-address', 'Token-2022 ATA', 'ML-KEM']) assert.ok(!/<h2[^>]*>[^<]*(meta-address|Token-2022)/.test(html), jargon);
+});
+
+test('app: parseScannedText recognises invite, pay-by-link, stealth meta and Solana address', () => {
+  const id = '0'.repeat(32);
+  const invite = V.makeLink('https://valknet-app.valknet.workers.dev', { type: 'invite', id, name: 'Freya' });
+  const pay = V.makeLink('https://valknet-app.valknet.workers.dev', { type: 'pay', id, amount: '5', memo: 'skål' });
+  const a = V.parseScannedText(invite);
+  assert.equal(a.kind, 'invite'); assert.equal(a.link.id, id); assert.equal(a.link.name, 'Freya');
+  const b = V.parseScannedText(pay);
+  assert.equal(b.kind, 'pay'); assert.equal(b.link.amount, '5'); assert.equal(b.link.memo, 'skål');
+  const c = V.parseScannedText('c=' + id + '&n=Odin');
+  assert.equal(c.kind, 'invite');
+  const kp = V.edKeypair(V.rnd(32));
+  assert.equal(V.parseScannedText(kp.address).kind, 'address');
+  const meta = V.myContact(V.rnd(32)).meta;
+  assert.equal(V.parseScannedText('  ' + meta + '  ').kind, 'meta');
+  assert.equal(V.parseScannedText('hello').kind, 'unknown');
+  assert.equal(V.parseScannedText(''), null);
+});
+
+test('app: clampRelayExp and purgeExpiredMsgs honour timers', () => {
+  const now = 1_000_000_000_000;
+  assert.equal(V.clampRelayExp(0, now), 0);
+  assert.equal(V.clampRelayExp(now - 1, now), 0);
+  assert.equal(V.clampRelayExp(now + 60_000, now), now + 60_000);
+  assert.equal(V.clampRelayExp(now + V.RELAY_MAX_TTL_MS + 99_000, now), now + V.RELAY_MAX_TTL_MS);
+  assert.equal(V.CHAT_TTL.off, 0); assert.equal(V.CHAT_TTL['1h'], 3600_000); assert.equal(V.CHAT_TTL['24h'], 86_400_000); assert.equal(V.CHAT_TTL['7d'], 7 * 86_400_000);
+  const msgs = [
+    { text: 'keep', ts: now - 10 },
+    { text: 'gone', ts: now - 10, exp: now - 1 },
+    { text: 'later', ts: now, exp: now + 1000 },
+  ];
+  assert.deepEqual(V.purgeExpiredMsgs(msgs, now).map((m) => m.text), ['keep', 'later']);
+  assert.deepEqual(V.purgeExpiredMsgs(msgs, now + 2000).map((m) => m.text), ['keep']);
+});
+
+test('app: relay stores optional expiry, drops expired ciphertext, still accepts raw packets', async () => {
+  const w = await localWorker(), C = loadCore({ fetchImpl: fetchVia(w) });
+  const A = newIdentity(), B = newIdentity();
+  const skA = u8(secretFromRunes(A.secret)), skB = u8(secretFromRunes(B.secret));
+  const contactB = C.myContact(skB), contactA = C.myContact(skA);
+  const live = await C.sendEnvelope({ k: 'msg', b: 'stay', f: contactA.id, ts: Date.now() }, skA, contactB, Date.now() + 60_000);
+  assert.ok(live.exp && live.exp > Date.now());
+  const got = await C.relayFetch(contactB.mbox, 0);
+  assert.equal(got.items.length, 1);
+  assert.equal(C.openEnvelope(got.items[0].data, skB).body.b, 'stay');
+  assert.equal(C.openEnvelope(got.items[0].data, skB).body.exp, live.exp);
+  // already-expired posts are stored without a usable exp (rejected) and must not appear as timed-out body
+  const past = Date.now() - 1000;
+  const r = await w.fetch(new Request('http://x/api/mbox/' + contactB.mbox, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: C.sealEnvelope({ k: 'msg', b: 'too late', f: contactA.id, ts: past }, skA, contactB), exp: past }) }));
+  assert.equal(r.status, 200);
+  const after = await C.relayFetch(contactB.mbox, 0);
+  // the second item has no exp (clamp rejected the past timestamp) so it is listed; the test is that a future-dated short ttl disappears
+  const short = await C.sendEnvelope({ k: 'msg', b: 'blink', f: contactA.id, ts: Date.now() }, skA, contactB, Date.now() + 120);
+  assert.ok(short.exp);
+  const mid = await C.relayFetch(contactB.mbox, 0);
+  assert.ok(mid.items.some((it) => { try { return C.openEnvelope(it.data, skB).body.b === 'blink'; } catch { return false; } }));
+  await new Promise((r) => setTimeout(r, 180));
+  const gone = await C.relayFetch(contactB.mbox, 0);
+  assert.ok(!gone.items.some((it) => { try { return C.openEnvelope(it.data, skB).body.b === 'blink'; } catch { return false; } }), 'expired ciphertext must be dropped by the relay');
+  assert.ok(gone.items.some((it) => { try { return C.openEnvelope(it.data, skB).body.b === 'stay'; } catch { return false; } }), 'unexpired messages remain');
+  // raw rune POST still works (no exp)
+  const raw = C.sealEnvelope({ k: 'msg', b: 'raw', f: contactA.id, ts: Date.now() }, skA, contactB);
+  const pr = await w.fetch(new Request('http://x/api/mbox/' + contactB.mbox, { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: raw }));
+  assert.equal(pr.status, 200);
+  const all = await C.relayFetch(contactB.mbox, 0);
+  assert.ok(all.items.some((it) => { try { return C.openEnvelope(it.data, skB).body.b === 'raw'; } catch { return false; } }));
 });

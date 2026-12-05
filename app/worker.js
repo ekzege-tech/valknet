@@ -15,18 +15,26 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...SEC, ...CORS } });
 
 export class Relay extends DurableObject {
-  async post(data) {
+  expired(it, now) { return (it.exp && now > it.exp) || (now - it.ts > TTL_MS); }
+  async post(data, exp) {
     const now = Date.now(), seq = ((await this.ctx.storage.get('seq')) || 0) + 1;
-    await this.ctx.storage.put({ seq, ['m:' + String(seq).padStart(10, '0')]: { seq, ts: now, data } });
+    const item = { seq, ts: now, data };
+    const e = Number(exp);
+    if (Number.isFinite(e) && e > now) item.exp = Math.min(Math.floor(e), now + TTL_MS);
+    await this.ctx.storage.put({ seq, ['m:' + String(seq).padStart(10, '0')]: item });
     const all = await this.ctx.storage.list({ prefix: 'm:' }), keys = [...all.keys()], drop = [];
-    keys.forEach((k, i) => { if (keys.length - i > MAX_ITEMS || now - all.get(k).ts > TTL_MS) drop.push(k); });
+    keys.forEach((k, i) => { if (keys.length - i > MAX_ITEMS || this.expired(all.get(k), now)) drop.push(k); });
     if (drop.length) await this.ctx.storage.delete(drop);
-    return { seq, ts: now };
+    return { seq, ts: now, exp: item.exp || null };
   }
   async list(after) {
-    const now = Date.now(), items = [];
+    const now = Date.now(), items = [], drop = [];
     const all = await this.ctx.storage.list({ prefix: 'm:', start: 'm:' + String(after + 1).padStart(10, '0'), limit: 100 });
-    for (const v of all.values()) if (now - v.ts <= TTL_MS) items.push(v);
+    for (const [k, v] of all) {
+      if (this.expired(v, now)) drop.push(k);
+      else items.push(v);
+    }
+    if (drop.length) await this.ctx.storage.delete(drop);
     return { items, last: (await this.ctx.storage.get('seq')) || 0 };
   }
   async faucetTake(addr, ipHash, cap = FAUCET_PER_DAY, kind = 'd') {
@@ -51,10 +59,16 @@ async function api(req, env, u) {
     const stub = env.RELAY.get(env.RELAY.idFromName('mbox:' + p[2]));
     if (req.method === 'GET') { const after = Math.max(0, parseInt(u.searchParams.get('after') || '0', 10) || 0); return json(await stub.list(after)); }
     if (req.method === 'POST') {
-      const data = (await req.text()).replace(/\s+/g, '');
+      const ctype = (req.headers.get('content-type') || '').toLowerCase();
+      let data, exp;
+      if (ctype.includes('application/json')) {
+        const j = await req.json().catch(() => ({}));
+        data = String(j.data || '').replace(/\s+/g, '');
+        exp = j.exp;
+      } else data = (await req.text()).replace(/\s+/g, '');
       if (!data || data.length > MAX_BYTES) return json({ error: 'empty or too large' }, 413);
       if (!data.startsWith('ᛩᚹᚨᛚᚲ') && !data.startsWith('ᚹᚨᛚᚲ')) return json({ error: 'only ValkNet rune packets are accepted' }, 400);
-      return json(await stub.post(data));
+      return json(await stub.post(data, exp));
     }
   }
   if (p[1] === 'faucet') return faucet(req, env, p);

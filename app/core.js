@@ -833,7 +833,34 @@ async function relayJson(path, init) {
   const res = await APP.fetch(APP.relay + path, init); const j = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(j.error || `relay HTTP ${res.status}`); return j;
 }
-const relayPost = (mbox, packet) => relayJson(`/api/mbox/${mbox}`, { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: packet });
+const RELAY_MAX_TTL_MS = 14 * 24 * 3600 * 1000;
+const CHAT_TTL = { off: 0, '1h': 3600_000, '24h': 86_400_000, '7d': 7 * 86_400_000 };
+function clampRelayExp(exp, now = Date.now()) {
+  const e = Number(exp);
+  if (!Number.isFinite(e) || e <= now) return 0;
+  return Math.min(Math.floor(e), now + RELAY_MAX_TTL_MS);
+}
+function purgeExpiredMsgs(msgs, now = Date.now()) {
+  if (!Array.isArray(msgs)) return [];
+  return msgs.filter((m) => !(m && m.exp && Number(m.exp) <= now));
+}
+/** Parse a scanned QR / pasted string: invite or pay link, stealth meta, or Solana address. */
+function parseScannedText(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  const hashAt = s.indexOf('#');
+  const hash = hashAt >= 0 ? s.slice(hashAt) : (/^(pay|c)=/i.test(s) ? '#' + s : '');
+  const link = hash ? parseLink(hash) : null;
+  if (link) return { kind: link.type, link, text: s };
+  if (s.startsWith('valk-stealth-pq:')) return { kind: 'meta', text: s };
+  if (typeof isSolAddr === 'function' && isSolAddr(s)) return { kind: 'address', text: s };
+  return { kind: 'unknown', text: s };
+}
+const relayPost = (mbox, packet, exp) => {
+  const e = clampRelayExp(exp);
+  if (e) return relayJson(`/api/mbox/${mbox}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: packet, exp: e }) });
+  return relayJson(`/api/mbox/${mbox}`, { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: packet });
+};
 const relayFetch = (mbox, after = 0) => relayJson(`/api/mbox/${mbox}?after=${after}`);
 const dirPut = (meta) => relayJson('/api/dir', { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: meta });
 async function dirGet(id) {
@@ -841,7 +868,7 @@ async function dirGet(id) {
   return parseContact(j.meta);
 }
 /** Send a chat message or a cheque to a contact through the relay. */
-async function sendEnvelope(body, sk, contact) { const packet = sealEnvelope(body, sk, contact); return { ...(await relayPost(contact.mbox, packet)), packet }; }
+async function sendEnvelope(body, sk, contact, exp) { const e = clampRelayExp(exp); const packet = sealEnvelope(e ? { ...body, exp: e } : body, sk, contact); return { ...(await relayPost(contact.mbox, packet, e || undefined)), packet, exp: e || undefined }; }
 
 /** Test VALK faucet (devnet): the relay co-signs a token transfer; the app rebuilds the exact message itself, so the user only ever signs
  *  "create my token account + receive VALK" (fee and ATA rent are paid by the user's devnet SOL). */
@@ -913,6 +940,6 @@ if (typeof globalThis !== 'undefined') globalThis.VALK = {
   MLKEM, pqIdOf, pqAddrOf, parsePQAddr, encryptPacketPQ, openAny, encryptPacket, metaOf, metaPQOf, parseMetaPQ, stealthCreate, stealthCreatePQ, stealthDerive, stealthDerivePQ,
   buildNote, parseNote, toBase, fromBase, b58enc, b58dec, isSolAddr, edKeypair, parseSolanaSecret, isOnCurve, findPDA, ataOf, IX, compileMessage, signTx, b64std,
   rpc, getBalances, confirmSig, sendIxs, airdrop, sendSol, sendValkPublic, stealthFundIxs, stealthSend, stealthOpenNote, stealthClaim, explorerTx, explorerAddr,
-  requestFaucet, requestSponsored, sponsoredFaucetIxs, FAUCET_DRIP, FAUCET_MIN_SOL, parseLink, makeLink, mailboxOf, contactIdOf, parseContact, myContact, sealEnvelope, openEnvelope, verifySender, relayPost, relayFetch, dirPut, dirGet, sendEnvelope,
-  VALK_MINT, TOKEN22, DEVNET_RPC, GAS_LAMPORTS, META_PQ, PQ_MAGIC,
+  requestFaucet, requestSponsored, sponsoredFaucetIxs, FAUCET_DRIP, FAUCET_MIN_SOL, parseLink, makeLink, parseScannedText, mailboxOf, contactIdOf, parseContact, myContact, sealEnvelope, openEnvelope, verifySender, relayPost, relayFetch, dirPut, dirGet, sendEnvelope,
+  clampRelayExp, purgeExpiredMsgs, CHAT_TTL, RELAY_MAX_TTL_MS, VALK_MINT, TOKEN22, DEVNET_RPC, GAS_LAMPORTS, META_PQ, PQ_MAGIC,
 };

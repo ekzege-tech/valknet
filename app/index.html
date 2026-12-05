@@ -104,6 +104,15 @@ nav.tabs .dot{position:absolute;margin-left:22px;margin-top:-2px;width:8px;heigh
 #google_translate_element,.goog-te-banner-frame,.skiptranslate iframe{display:none!important}
 body{top:0!important}
 video.scan{width:100%;max-height:260px;border-radius:6px;background:#000;display:none;margin-top:8px}
+.ttlbar{display:flex;align-items:center;gap:8px;margin:8px 0 4px;flex-wrap:wrap}
+.ttlbar label{margin:0;font-size:12px;color:var(--mut);letter-spacing:0;text-transform:none}
+.ttlbar select{max-width:150px;padding:5px 8px}
+.seg button{font-size:13px;padding:8px 6px;line-height:1.2}
+.scanbox{margin-top:8px}
+.msg small .ttl{color:var(--ember)}
+#qrOverlay{position:fixed;inset:0;z-index:20;background:rgba(8,7,10,.86);display:none;align-items:flex-end;justify-content:center;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+#qrOverlay.on{display:flex}
+#qrOverlay .card{width:100%;max-width:420px;margin:0}
 
 .big{width:100%;padding:13px 16px;font-size:16px}
 ol.steps{list-style:none;margin:0 0 14px;padding:0}
@@ -212,15 +221,19 @@ ol.check li.next .t b{color:var(--gold2)}
     </details>
   </div>
   <div class="card" id="sendCard"><h2><span class="r">ᚱ</span> Send</h2>
-    <div class="seg" id="sendMode"><button data-m="stealth" class="on">Private payment</button><button data-m="public">Regular transfer</button></div>
-    <div id="sendStealthHint" class="note">Private: the money lands on a brand-new one-time address, so nobody watching the blockchain can tell it went to your friend. They are notified through an encrypted note. <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>This is a “stealth” payment. Your friend’s ValkNet link contains a special key that lets you create a fresh address only they can open.</i></span></div>
-    <div id="sendPublicHint" class="note" style="display:none">Regular: a normal Solana transfer to a wallet address. Anyone can see who paid whom.</div>
+    <div class="seg" id="sendMode"><button data-m="stealth" class="on">Private recipient</button><button data-m="confidential">Private amount</button><button data-m="public">Regular transfer</button></div>
+    <div id="sendStealthHint" class="note">Private recipient: the money lands on a brand-new one-time address, so nobody watching the blockchain can tell it went to your friend. The amount and your wallet stay visible on Solana. <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>This is a “stealth” payment. Your friend’s ValkNet link contains a special key that lets you create a fresh address only they can open. It does not hide the amount.</i></span></div>
+    <div id="sendPublicHint" class="note" style="display:none">Regular: a normal Solana transfer to a wallet address. Anyone can see who paid whom and how much.</div>
+    <div id="sendConfHint" class="note" style="display:none">Private amount is not in the app yet. Solana’s Token-2022 Confidential Balances (which hide amounts, not addresses) are enabled on <span class="notranslate" translate="no">devnet</span> and mainnet, but generating the zero-knowledge proofs needs a large client library. Your keys never leave this device, so we will not generate those proofs on a server. Stealth payments (hidden recipient) still work below. <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>A future version will generate proofs in the app. The current VALK mint cannot add this extension; a new mint would be required. Until then, amounts stay visible on the explorer.</i></span></div>
+    <div id="sendFields">
     <label id="toLbl">Who gets it?</label>
     <select id="toContact"></select>
-    <input id="toAddr" class="mono" placeholder="…or paste a friend’s ValkNet link" autocomplete="off" style="margin-top:6px">
+    <input id="toAddr" class="mono" placeholder="…or paste a friend’s ValkNet link or pay link" autocomplete="off" style="margin-top:6px">
+    <div class="row"><button class="sm ghost" id="bSendScan" type="button">📷 Scan QR to pay</button></div>
     <div class="row"><input id="amt" inputmode="decimal" placeholder="Amount" autocomplete="off"><select id="asset" style="max-width:110px"><option value="valk">VALK</option><option value="sol">SOL</option></select></div>
     <input id="memo" placeholder="Private note for them (optional)" maxlength="90" style="margin-top:8px">
     <div class="row"><button class="pri" id="bSend">Send</button><button class="sm ghost" id="bPaySelf" title="Try it on yourself">Try it on myself (1 VALK)</button></div>
+    </div>
     <div class="out" id="sendOut"></div>
   </div>
   <div class="card"><h2><span class="r">ᚷ</span> Receive</h2>
@@ -232,7 +245,7 @@ ol.check li.next .t b{color:var(--gold2)}
     </div></div>
     <details class="adv" id="reqBox"><summary>Ask someone for a specific amount</summary>
       <div class="row"><input id="reqAmt" inputmode="decimal" placeholder="Amount (VALK)"><input id="reqMemo" placeholder="What for? (optional)" maxlength="60"></div>
-      <div class="row"><button class="sm" id="bReqMake">Create payment link</button></div>
+      <div class="row"><button class="sm" id="bReqMake">Create payment link &amp; QR</button></div>
       <div id="reqOut" class="out"></div>
     </details>
   </div>
@@ -269,14 +282,22 @@ ol.check li.next .t b{color:var(--gold2)}
     </div>
     <div class="card"><h2><span class="r">ᛚ</span> Chats <span class="x" id="pollState"></span></h2><div class="list" id="convList"></div></div>
     <details class="card fold" id="addCard"><summary>Add a friend with their link</summary>
-      <input id="addIn" class="mono" placeholder="Paste your friend’s ValkNet link" autocomplete="off">
-      <div class="row"><input id="addName" placeholder="Their name (only you see it)" maxlength="40"><button id="bAdd">Add</button><button id="bQrScan" class="ghost" style="display:none">📷 Scan QR</button></div>
-      <video class="scan" id="qrVideo" playsinline muted></video>
+      <input id="addIn" class="mono" placeholder="Paste your friend’s ValkNet link, or the text from a QR" autocomplete="off">
+      <div class="row"><input id="addName" placeholder="Their name (only you see it)" maxlength="40"><button id="bAdd">Add</button><button id="bQrScan" class="ghost">📷 Scan QR</button></div>
       <div class="out" id="addOut"></div>
     </details>
   </div>
   <div id="chatRoom" style="display:none">
     <div class="card"><h2><button class="sm ghost" id="bBack">←</button> <span id="roomName"></span> <span class="x rn" id="roomFp"></span></h2>
+      <div class="ttlbar"><label for="ttlSel">Disappearing messages</label>
+        <select id="ttlSel" aria-label="Disappearing messages timer">
+          <option value="0">Off</option>
+          <option value="3600000">1 hour</option>
+          <option value="86400000">24 hours</option>
+          <option value="604800000">7 days</option>
+        </select>
+        <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>After this time the message is deleted on this device and on the message server. The other person should use the same setting. Off means the server still drops mail after 14 days.</i></span>
+      </div>
       <div class="conv" id="conv"></div>
       <div class="row"><input id="msgIn" placeholder="Type an encrypted message…" autocomplete="off" maxlength="2000"><button class="pri" id="bMsg">Send</button></div>
       <div class="row"><button class="sm" id="bPayContact">ᛉ Pay privately</button><span class="mut" id="roomState"></span></div>
@@ -305,8 +326,9 @@ ol.check li.next .t b{color:var(--gold2)}
     <p class="mut" id="installHint">iPhone: Share → “Add to Home Screen”. Android / desktop Chrome: menu → “Install app”.</p>
     <ul class="mut" style="padding-left:18px">
       <li>Messages are sealed with <span class="notranslate" translate="no">X25519 + ML-KEM-768</span> (post-quantum) and padded so length reveals nothing.</li>
-      <li>A small server holds only scrambled messages for up to 14 days. It sees timing and your IP address, never content. Multi-hop onion routing is not in the app yet.</li>
-      <li>Private payments use one-time addresses on <span class="notranslate" translate="no">Solana</span> devnet. The sender’s transfer is still public on the blockchain.</li>
+      <li>A small server holds only scrambled messages for up to 14 days, or less if you turn on disappearing messages in a chat. It sees timing and your IP address, never content. Multi-hop onion routing is not in the app yet.</li>
+      <li>Private payments use one-time addresses on <span class="notranslate" translate="no">Solana</span> devnet. The sender’s transfer and the amount are still public on the blockchain. Hiding amounts (Confidential Balances) is not in the app yet.</li>
+      <li>You can share a receive address or payment link as a QR, and scan a QR (or paste the link) to pay or add a friend.</li>
       <li>Alpha software, not independently audited.</li>
     </ul>
   </div>
@@ -319,6 +341,14 @@ ol.check li.next .t b{color:var(--gold2)}
   <button data-v="private"><i class="notranslate" translate="no">ᛉ</i>Inbox<span class="dot" id="dotPriv"></span></button>
   <button data-v="keys"><i class="notranslate" translate="no">ᛟ</i>Backup<span class="dot" id="dotKeys"></span></button>
 </nav>
+<div id="qrOverlay" aria-hidden="true">
+  <div class="card">
+    <h2>Scan a ValkNet QR</h2>
+    <p class="mut" id="qrHint">Point the camera at an invite, payment link, or wallet QR. If the camera isn’t available, upload a picture or paste the link in the field.</p>
+    <video class="scan" id="qrVideo" playsinline muted></video>
+    <div class="row"><button class="pri" id="bQrStop" type="button">Cancel</button><label class="sm" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">Upload image<input type="file" id="qrFile" accept="image/*" hidden></label></div>
+  </div>
+</div>
 <div id="tip" role="tooltip"></div>
 <div id="toast"></div>
 <script>/*__QR__*/</script>
