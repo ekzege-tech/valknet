@@ -2,7 +2,7 @@
 
 **Anonymous, post-quantum messaging and private payments on Solana**
 
-Version 0.1 · 5 December 2026 · Draft for public review · Author: Nikolay (nikynik6), an individual independent developer
+Version 0.1.1 · 5 December 2026 · Draft for public review · Author: Nikolay (nikynik6), an individual independent developer
 Code: <https://github.com/ekzege-tech/valknet> · Site: <https://valknet-playground.valknet.workers.dev/> · App (devnet alpha): <https://valknet-app.valknet.workers.dev/>
 
 > **Status in one paragraph.** ValkNet is a working **research prototype and devnet alpha**. The cryptography, the 4-hop onion demo, the stealth-payment flow and a chat + wallet web app run today on Solana **devnet**, with worthless test tokens. It is **unaudited**. The only relay the app uses today is **a single Cloudflare Worker run by the author**, which is a centralization and trust point we describe plainly below. There is no mainnet token, no sale, no price and no listing. Everything in the "Planned" column is a plan, not a delivered product.
@@ -91,7 +91,7 @@ Based on the dual-key stealth address idea, adapted to Solana and Token-2022:
 **What is hidden:** the connection between the one-time address and the recipient's identity or main wallet; the memo and note contents; the route.
 **What is not hidden, and why it matters:**
 
-* The **transfer itself is public**: sender wallet, one-time address, mint and amount are visible in any explorer. ValkNet hides the *recipient link*, not the existence of payments. Hiding the sender and the amount needs different cryptography (§9).
+* The **transfer itself is public**: sender wallet, one-time address, mint and amount are visible in any explorer. ValkNet hides the *recipient link*, not the existence of payments. Hiding the sender and the amount needs different cryptography (§10).
 * **The sender can derive the same one-time key** (they computed the same shared secret) and could technically sweep the funds before the recipient. This is the usual trade-off of simple stealth schemes. Payments should be treated as "trust the sender not to claw back", or a future version should add a recipient-only key split.
 * **Claiming into a main wallet re-links the funds publicly.** Use a fresh wallet or intermediate hops.
 * **Network metadata** (who talks to whom through which relays) is outside the model of a network with few relays.
@@ -148,7 +148,35 @@ Full detail in [TOKENOMICS.md](TOKENOMICS.md). Short version:
 9. **Economy not on-chain.** Postage, bonds and slashing are simulated.
 10. **No formal security proofs** of the composed protocol; we rely on standard, well-reviewed primitives composed carefully, which is not the same as a proof.
 
-## 8. Tokenomics (summary)
+## 8. ValkNet and Monero
+
+ValkNet is not a replacement for Monero, and it is not "more private" as a currency. Monero is a battle-tested private digital cash system. ValkNet is a young, unaudited research prototype that combines a post-quantum encrypted messenger with stealth payments on Solana. They overlap on "private payments" and diverge almost everywhere else. This comparison is as of 5 December 2026.
+
+### What ValkNet does today that Monero does not
+
+* **Post-quantum confidentiality for messages.** ValkNet messages, onion layers and stealth *cheques* use a hybrid of X25519 and ML-KEM-768 (NIST FIPS 203), so traffic recorded today should remain unreadable if a large quantum computer appears later. Monero's live protocol uses classical elliptic-curve cryptography (ring signatures / CLSAG, stealth addresses, RingCT). A proposed upgrade, **FCMP++** with the **Carrot** addressing scheme, is in public *beta stressnet* testing as of late 2026, with **no mainnet activation date**; it would enlarge the anonymity set and add some forward secrecy, but spend authorization would still be elliptic-curve, so it is not a post-quantum signature scheme. A later research design, **Jamtis-PQ**, aims at post-quantum *payment privacy* and explicitly does not provide post-quantum *soundness* (it would not stop a quantum attacker from forging spends). ValkNet is not fully post-quantum either: Solana's own signatures are classical Ed25519, and ValkNet's sender authentication still uses classical static Diffie-Hellman (§4.2).
+* **A messenger and a wallet in one app.** The ValkNet PWA is an end-to-end encrypted chat and a non-custodial stealth wallet, with invite links, pay-by-link, and a fee-sponsored faucet so a new user can try it without already holding SOL. Monero is a currency and a family of wallets; it is not a built-in encrypted messenger.
+* **Speed and fees.** Payments settle on Solana (seconds, typically very low fees). Monero targets a new block about every two minutes.
+* **No mining of VALK.** There is no ValkNet proof-of-work. Monero is secured by RandomX mining and a tail emission. ValkNet payments inherit Solana's validator security — a different trust model, not "no consensus."
+* **Installable from the browser.** The app is a PWA you can put on a phone home screen.
+
+### Where Monero is clearly stronger
+
+This is the more important column if the question is "which is better private money *today*?"
+
+* **On-chain privacy by default.** Every Monero transaction uses stealth addresses, ring signatures and RingCT, so the recipient, the signer (among a ring of possible signers) and the amount are hidden on the ledger. ValkNet stealth addresses hide only the *link between a one-time address and the recipient's identity*. The sender's wallet, the amount and the mint remain visible on Solana. That is a smaller privacy guarantee, and we state it as such.
+* **A decentralized, battle-tested network.** Monero has run since 2014, with many protocol reviews and a global peer-to-peer network. ValkNet's live app uses a **single Cloudflare Worker** as its relay, the code is **unaudited**, and it runs on **Solana devnet** with test tokens. It is not a production currency.
+
+### Looking ahead
+
+Two items on the ValkNet roadmap close *part* of the payment-privacy gap, without claiming Monero's model:
+
+1. **Confidential amounts.** Solana Token-2022 *Confidential Balances* can encrypt transfer amounts and balances. Official program status is that the extension is deployed on all clusters, including mainnet (re-enabled on 17 June 2026 after a 2025 proof-system bug took it offline for about a year). **Account addresses stay public.** The extension has to be enabled when a mint is created and cannot be added to the current devnet VALK mint, so this waits for a future mint.
+2. **Sender privacy**, as research: hiding who paid, not only who was paid. No design is chosen yet.
+
+Sources: [getmonero.org — About Monero](https://www.getmonero.org/resources/about/) (RingCT, stealth addresses, ring signatures, RandomX, ~2-minute blocks); Monero CLI v0.18.5.4 (16 October 2026) is the current production release, with no network upgrade in that notes; FCMP++ / Carrot beta stressnet (v3.1, October 2026) and Monero Research Lab notes of 2 December 2026 (audit underway, no mainnet date); [Solana Token-2022 project status](https://www.solana-program.com/docs/token-2022/status) and the [Confidential Balances documentation](https://solana.com/developers/docs/tokens/extensions/confidential-transfer).
+
+## 9. Tokenomics (summary)
 
 **Total supply 100,000,000 VALK. Fixed. No emission ever.** The devnet mint already has its mint authority disabled and no freeze authority; mainnet, if it happens, uses a **new** mint with the same properties, plus no transfer-fee, permanent-delegate or transfer-hook extensions.
 
@@ -162,7 +190,7 @@ Full detail in [TOKENOMICS.md](TOKENOMICS.md). Short version:
 
 Insiders (founder + treasury) hold at most 25%. No presale, no private round, no sale by the author. **No promise of price, yield, liquidity or exchange listing.** Devnet balances carry no entitlement to mainnet.
 
-## 9. Roadmap
+## 10. Roadmap
 
 The order matters: trust first, token last.
 
@@ -174,24 +202,26 @@ The order matters: trust first, token last.
 | **3 · Decentralized relay network** | Relay operator software anyone can run; on-chain relay registry, bond and fee escrow program; signed per-link forwarding receipts; decentralized voucher issuance | Planned |
 | **4 · Hardening** | Independent security audit of crypto and programs; cover traffic and mixing delays; verified/reproducible app builds; trustless fault proofs for slashing | Planned |
 | **5 · Chat and wallet products** | Polished native or installable chat app and wallet on ValkNet; contact discovery without phone numbers; group chats; recurring and invoice payments | Planned |
-| **6 · Stronger payment privacy** | Research into hiding sender and amount (e.g., confidential transfers, private-proof schemes), recipient-only key splitting | Research |
-| **7 · Mainnet, conditionally** | New mint, vesting contracts, a minimal liquidity pool. Only if every gate in TOKENOMICS §7 holds. **Possibly never.** | Gated |
+| **6 · Confidential amounts** | Solana Token-2022 Confidential Balances (live on Solana mainnet since 17 June 2026; addresses remain public). Must be enabled at mint creation, so it waits for a future VALK mint, not the current devnet mint. | Planned |
+| **7 · Sender privacy** | Research into hiding the sender and the payment graph (today ValkNet stealth hides only the recipient link), plus recipient-only key splitting. No design is chosen yet. | Research |
+| **8 · Mainnet, conditionally** | New mint, vesting contracts, a minimal liquidity pool. Only if every gate in TOKENOMICS §7 holds. **Possibly never.** | Gated |
 
 **Mainnet gates (all required):** hundreds of real weekly devnet users; independent relay operators; published independent review and a running bug bounty; no single voucher issuer; legal review; a multisig with three independent signers.
 
-## 10. Open problems we are working on
+## 11. Open problems we are working on
 
 * **Trustless slashing.** In onion routing, the node that receives a corrupted packet cannot always prove which neighbour corrupted it without revealing keys. Candidate design: signed per-link forwarding receipts plus an accuser bond and dispute window. Needs peer review.
 * **Decentralized blind-voucher issuance.** Threshold blind signing among bonded operators so no one party can censor or deanonymize buyers.
 * **Metadata resistance.** Cover traffic, batching and delays without ruining latency for chat.
 * **Recipient-only stealth keys** to remove the sender race.
+* **Confidential amounts and sender privacy** on Solana, as in §8 and §10 — Token-2022 Confidential Balances hide amounts but not addresses; hiding the sender is still an open design problem.
 * **Post-quantum on-chain signatures** depend on Solana's own roadmap; ValkNet will adopt whatever the chain provides.
 
-## 11. Team and governance
+## 12. Team and governance
 
 ValkNet is built by one independent developer, **Nikolay (nikynik6)**, as an individual. There is no company, foundation or DAO today, no employees and no investors. All published code and claims are the author's responsibility. The planned governance (multisig, then bounded on-chain voting) is described in TOKENOMICS §2.8. Treasury control is honest only if there are three independent signers; until then the treasury bucket is not a spendable fund.
 
-## 12. Risks, legal notice and disclaimers
+## 13. Risks, legal notice and disclaimers
 
 **Not an offer.** This document is for information and technical discussion. It is **not** an offer to sell, a solicitation, a prospectus or investment, legal, tax or financial advice, and it must not be read as a promise that any token will exist, be listed, have value or be redeemable. The author is not selling VALK. In any jurisdiction where describing or distributing it would be an offer of securities, this document does not make one.
 
@@ -215,7 +245,7 @@ ValkNet is built by one independent developer, **Nikolay (nikynik6)**, as an ind
 
 **No warranty.** The software is provided "as is".
 
-## 13. Verification and links
+## 14. Verification and links
 
 * Repository: <https://github.com/ekzege-tech/valknet>
 * VALK devnet mint (Token-2022): `8LBPjSjXZ4MCRb8XsroUPsJV4r9BMcbwez9CU65ELgPq` · supply 100,000,000 · 9 decimals · mint authority: none · freeze authority: none (verifiable on any devnet explorer; test token only)

@@ -152,6 +152,31 @@ button.pri:hover{box-shadow:0 0 18px rgba(240,201,110,.55);color:#000;filter:bri
 .toast{background:#1a130a;border-color:var(--gold);color:var(--gold2);border-radius:3px}
 footer{border-top:1px solid var(--line2);margin-top:14px;padding-top:16px;line-height:1.7;background:linear-gradient(0deg,rgba(212,168,75,.05),transparent)}
 ::selection{background:rgba(212,168,75,.35)}
+
+/* ── Why ValkNet / vs Monero ── */
+.headnav{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.headnav .wplink{margin-left:0}
+.headnav+.trwrap{margin-left:0}
+.why{position:relative;z-index:1;max-width:1500px;margin:8px auto 0;padding:8px 26px 10px}
+.why .why-kicker{margin:0;font-family:var(--serif);font-size:11px;letter-spacing:4px;text-transform:uppercase;color:var(--gold2);text-align:center}
+.why h2{margin:4px 0 6px;font-family:var(--serif);font-size:22px;letter-spacing:4px;color:var(--gold2);text-align:center;font-weight:600}
+.why .why-lead{margin:0 auto 16px;max-width:760px;text-align:center;color:var(--mut);font-size:13px;line-height:1.55}
+.why .tw{overflow-x:auto;margin:12px 0;border:1px solid var(--line2);border-radius:6px}
+.why table{border-collapse:collapse;width:100%;font-size:13px;font-family:"Segoe UI",system-ui,sans-serif}
+.why th{font-family:var(--serif);font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:var(--gold);background:#17110c;text-align:left;padding:9px 11px}
+.why td{padding:8px 11px;border-top:1px solid var(--line);vertical-align:top;color:var(--txt);line-height:1.55}
+.why td:first-child{color:var(--gold2);font-family:var(--serif);font-size:12.5px;letter-spacing:.3px;white-space:nowrap}
+.why tbody tr:hover td{background:rgba(212,168,75,.05)}
+.why .why-cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0 8px}
+@media(max-width:900px){.why .why-cols{grid-template-columns:1fr}.why td:first-child{white-space:normal}}
+.why .why-col h3{margin:0 0 8px;font-family:var(--serif);font-size:15px;letter-spacing:.6px;color:var(--gold2)}
+.why .why-col.mon h3{color:var(--ice)}
+.why .why-col ul{margin:0;padding-left:18px}
+.why .why-col li{margin:6px 0;font-size:13px;line-height:1.55;color:var(--txt)}
+.why .why-src{margin:12px auto 0;max-width:860px;text-align:center;color:var(--mut);font-size:11.5px;line-height:1.5}
+.why .why-src a{color:var(--ice)}
+.why .why-more{display:block;text-align:center;margin:10px 0 0;font-family:var(--serif);font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--ice);text-decoration:none}
+.why .why-more:hover{border-bottom:1px solid var(--ice)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
 /* ── Ecosystem roadmap ── */
@@ -161,8 +186,7 @@ footer{border-top:1px solid var(--line2);margin-top:14px;padding-top:16px;line-h
 .roadmap .rm-kicker{margin:0;font-family:var(--serif);font-size:11px;letter-spacing:4px;text-transform:uppercase;color:var(--gold2);text-align:center}
 .roadmap h2{margin:4px 0 6px;font-family:var(--serif);font-size:22px;letter-spacing:4px;color:var(--gold2);text-align:center;font-weight:600}
 .roadmap .rm-lead{margin:0 auto 16px;max-width:720px;text-align:center;color:var(--mut);font-size:13px;line-height:1.55}
-.rm-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
-@media(max-width:1000px){.rm-grid{grid-template-columns:1fr}}
+.rm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
 .rm-card{display:flex;flex-direction:column;min-height:100%;padding:16px 16px 14px}
 .rm-card .rm-num{font-family:var(--serif);color:var(--gold2);letter-spacing:3px;font-size:12px;opacity:.85;margin-bottom:6px}
 .rm-card h3{margin:0 0 8px;font-family:var(--serif);font-size:16px;letter-spacing:.4px;color:var(--gold2);line-height:1.35;font-weight:600}
@@ -249,7 +273,7 @@ button:active{transform:translateY(1px)}
 .rm-wp{font-family:var(--serif);font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--ice);text-decoration:none;margin-top:4px;border-bottom:1px solid transparent;transition:.2s}
 .rm-wp:hover{border-bottom-color:var(--ice)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-@media(max-width:700px){.wplink{margin-left:0}.emblem{width:62px;height:62px}.emblem .valknut{width:38px;height:38px}.trwrap{margin-left:0}}
+@media(max-width:700px){.headnav,.wplink{margin-left:0}.emblem{width:62px;height:62px}.emblem .valknut{width:38px;height:38px}.trwrap{margin-left:0}}
 </style>
 </head>
 <body>
@@ -260,7 +284,10 @@ button:active{transform:translateY(1px)}
   <div><h1 class="notranslate" translate="no">VALKNET</h1><small data-i="sub"></small><small class="proto" data-i="protoTag"></small></div>
   <span class="badge" data-i="badge"></span>
   <span class="badge pq" id="pqBadge" data-i="pqBadge"></span>
-  <a class="wplink" href="/whitepaper">Whitepaper</a>
+  <nav class="headnav" aria-label="Site">
+    <a class="wplink" href="#why">Why ValkNet</a>
+    <a class="wplink" href="/whitepaper">Whitepaper</a>
+  </nav>
   <div class="trwrap notranslate" translate="no">
     <svg class="trglobe" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g fill="none" stroke="#d4a84b" stroke-width="1.4"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></g></svg>
     <select id="trSel" aria-label="Translate this page" title="Translate this page"></select>
@@ -438,6 +465,48 @@ button:active{transform:translateY(1px)}
   </section>
 </main>
 
+
+<section class="why" id="why" aria-labelledby="whyTitle">
+  <p class="why-kicker"><span class="notranslate" translate="no">ᛟ</span> Honest comparison · December 2026</p>
+  <h2 id="whyTitle">Why ValkNet</h2>
+  <p class="why-lead"><span class="notranslate" translate="no">ValkNet</span> is not a replacement for <span class="notranslate" translate="no">Monero</span>, and it is not “more private” as a currency. <span class="notranslate" translate="no">Monero</span> is battle-tested private digital cash. <span class="notranslate" translate="no">ValkNet</span> is a young, unaudited research prototype: a post-quantum encrypted messenger with stealth payments on <span class="notranslate" translate="no">Solana</span>. They overlap on private payments and diverge almost everywhere else.</p>
+  <div class="tw"><table>
+    <thead><tr><th>Topic</th><th><span class="notranslate" translate="no">ValkNet</span> today</th><th><span class="notranslate" translate="no">Monero</span> today</th></tr></thead>
+    <tbody>
+      <tr><td>Purpose</td><td>Encrypted messenger + stealth wallet in one installable app</td><td>Private digital cash, since 2014</td></tr>
+      <tr><td>On-chain payment privacy</td><td>Stealth addresses hide the <em>recipient link</em> only. Sender wallet, amount and mint stay visible on <span class="notranslate" translate="no">Solana</span>.</td><td>Stealth addresses, ring signatures and <span class="notranslate" translate="no">RingCT</span> hide recipient, signer (among a ring) and amount by default.</td></tr>
+      <tr><td>Messaging</td><td>Built-in end-to-end encrypted chat (sealed sender, fixed-size onion)</td><td>A currency and wallets — not a built-in messenger</td></tr>
+      <tr><td>Post-quantum</td><td>Messages, onion layers and payment <em>cheques</em> use hybrid <span class="notranslate" translate="no">X25519 + ML-KEM-768</span> (FIPS 203). <span class="notranslate" translate="no">Solana</span> signatures and sender authentication are still classical.</td><td>Live protocol is classical elliptic-curve crypto (<span class="notranslate" translate="no">CLSAG</span>, stealth, <span class="notranslate" translate="no">RingCT</span>). <span class="notranslate" translate="no">FCMP++</span> / <span class="notranslate" translate="no">Carrot</span> is in beta stressnet, not on mainnet, and would still use elliptic-curve spend authorization. <span class="notranslate" translate="no">Jamtis-PQ</span> is research for payment privacy, not forge-proof spends.</td></tr>
+      <tr><td>Network</td><td>One <span class="notranslate" translate="no">Cloudflare</span> relay run by the author. <span class="notranslate" translate="no">Solana</span> devnet. Unaudited.</td><td>Global peer-to-peer network, many protocol reviews, production mainnet</td></tr>
+      <tr><td>Speed and fees</td><td>Settles on <span class="notranslate" translate="no">Solana</span>: seconds, typically very low fees</td><td>About two minutes per block</td></tr>
+      <tr><td>Getting started</td><td>Installable <span class="notranslate" translate="no">PWA</span>, invite and pay-by-link, fee-sponsored faucet (no <span class="notranslate" translate="no">SOL</span> needed to try)</td><td>Dedicated wallets; you need <span class="notranslate" translate="no">XMR</span> to transact</td></tr>
+      <tr><td>Issuance</td><td>No mining of <span class="notranslate" translate="no">VALK</span>. Payments inherit <span class="notranslate" translate="no">Solana</span> validator security.</td><td><span class="notranslate" translate="no">RandomX</span> proof-of-work and a tail emission</td></tr>
+    </tbody>
+  </table></div>
+  <div class="why-cols">
+    <article class="card why-col">
+      <h3>Where <span class="notranslate" translate="no">ValkNet</span> is ahead today</h3>
+      <ul>
+        <li>Hybrid post-quantum encryption for messages and stealth cheques (<span class="notranslate" translate="no">X25519 + ML-KEM-768</span>).</li>
+        <li>Chat and wallet in one app, installable on a phone from the browser.</li>
+        <li>Solana confirmation speed and low fees.</li>
+        <li>Invite links, pay-by-link, and a fee-sponsored faucet so newcomers can try it immediately.</li>
+        <li>No <span class="notranslate" translate="no">VALK</span> mining.</li>
+      </ul>
+    </article>
+    <article class="card why-col mon">
+      <h3>Where <span class="notranslate" translate="no">Monero</span> is stronger</h3>
+      <ul>
+        <li>On-chain sender and amount privacy by default — the more important fact if you want private money <em>today</em>.</li>
+        <li>Years of battle-testing, reviews and a decentralized network.</li>
+        <li><span class="notranslate" translate="no">ValkNet</span> is unaudited, runs on devnet, and depends on a single relay. It is not a production currency.</li>
+      </ul>
+    </article>
+  </div>
+  <p class="why-src">Sources: <a href="https://www.getmonero.org/resources/about/" target="_blank" rel="noopener">getmonero.org</a> (RingCT, stealth addresses, ring signatures, RandomX, ~2-minute blocks); Monero CLI v0.18.5.4 (October 2026) with no network upgrade in that release; FCMP++ / Carrot beta stressnet and Monero Research Lab notes of 2 December 2026; <a href="https://www.solana-program.com/docs/token-2022/status" target="_blank" rel="noopener">Solana Token-2022 status</a> and <a href="https://solana.com/developers/docs/tokens/extensions/confidential-transfer" target="_blank" rel="noopener">Confidential Balances</a> (amounts can be hidden; addresses stay public). Full write-up in the whitepaper.</p>
+  <a class="why-more" href="/whitepaper#8-valknet-and-monero">Read the full comparison in the whitepaper →</a>
+</section>
+
 <section class="roadmap" id="roadmap" aria-labelledby="rmTitle">
   <div class="rm-div" aria-hidden="true"><span>ᚠ ᚢ ᚦ ᚨ ᚱ</span><i>·</i><span>ᛏ ᛒ ᛖ ᛗ ᛚ</span></div>
   <p class="rm-kicker" data-i="rmKicker"></p>
@@ -462,12 +531,24 @@ button:active{transform:translateY(1px)}
       <p data-ih="rmRelP"></p>
       <span class="rm-status" data-i="rmRelSt"></span>
     </article>
+    <article class="card rm-card">
+      <div class="rm-num">IV · ᛊ</div>
+      <h3 data-ih="rmAmtH"></h3>
+      <p data-ih="rmAmtP"></p>
+      <span class="rm-status" data-i="rmAmtSt"></span>
+    </article>
+    <article class="card rm-card">
+      <div class="rm-num">V · ᚺ</div>
+      <h3 data-ih="rmSndH"></h3>
+      <p data-ih="rmSndP"></p>
+      <span class="rm-status" data-i="rmSndSt"></span>
+    </article>
   </div>
   <div class="rm-cta"><a class="rm-cta-btn" id="appCta" href="https://valknet-app.valknet.workers.dev/" target="_blank" rel="noopener" data-i="rmCta"></a><small data-i="rmCtaSub"></small><a class="rm-wp" href="/whitepaper">Read the whitepaper &amp; tokenomics →</a></div>
 </section>
 
 <footer>
-  <span data-i="foot"></span> <a href="https://github.com/ekzege-tech/valknet" target="_blank" rel="noopener">github.com/ekzege-tech/valknet</a> · <a href="/whitepaper">Whitepaper</a> · <a href="/tokenomics">Tokenomics</a>
+  <span data-i="foot"></span> <a href="https://github.com/ekzege-tech/valknet" target="_blank" rel="noopener">github.com/ekzege-tech/valknet</a> · <a href="#why">Why ValkNet</a> · <a href="/whitepaper">Whitepaper</a> · <a href="/tokenomics">Tokenomics</a>
 </footer>
 <div class="toast" id="toast"></div>
 
@@ -505,6 +586,12 @@ const T = {
     rmRelH:'Relayer &amp; Mainnet Readiness',
     rmRelP:'Independent, incentivized relay nodes with staking and tamper slashing keep the anonymity network decentralized — followed by an external security audit and the <span class="notranslate" translate="no">Solana</span> mainnet launch.',
     rmRelSt:'Planned',
+    rmAmtH:'Confidential amounts',
+    rmAmtP:'Hide transfer amounts and balances with <span class="notranslate" translate="no">Solana Token-2022 Confidential Balances</span> (live on Solana mainnet since June 2026; account addresses stay public). Must be enabled when a mint is created, so this waits for a future <span class="notranslate" translate="no">VALK</span> mint.',
+    rmAmtSt:'Planned',
+    rmSndH:'Sender privacy',
+    rmSndP:'Research into hiding who paid, not only who was paid. Today a ValkNet stealth transfer still shows the sender wallet and the amount on <span class="notranslate" translate="no">Solana</span>. No design is chosen yet.',
+    rmSndSt:'Research',
     foot:'ValkNet Research Prototype · X25519 + ML-KEM-768 runs locally in your browser (pre-audit JS implementation, Solana devnet). Use the CLI for production keys. Code & spec:',
     sees:'sees:', layers:'layers', same:'size', onlyRunes:'runes only', nextHop:'knows next hop only', plainTxt:'opens the text',
     sizeLbl:'bytes on wire', copied:'Copied', noKeyErr:'Recipient required (valk:…)', emptyMsg:'Message is empty',

@@ -153,6 +153,31 @@ button.pri:hover{box-shadow:0 0 18px rgba(240,201,110,.55);color:#000;filter:bri
 .toast{background:#1a130a;border-color:var(--gold);color:var(--gold2);border-radius:3px}
 footer{border-top:1px solid var(--line2);margin-top:14px;padding-top:16px;line-height:1.7;background:linear-gradient(0deg,rgba(212,168,75,.05),transparent)}
 ::selection{background:rgba(212,168,75,.35)}
+
+/* ── Why ValkNet / vs Monero ── */
+.headnav{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.headnav .wplink{margin-left:0}
+.headnav+.trwrap{margin-left:0}
+.why{position:relative;z-index:1;max-width:1500px;margin:8px auto 0;padding:8px 26px 10px}
+.why .why-kicker{margin:0;font-family:var(--serif);font-size:11px;letter-spacing:4px;text-transform:uppercase;color:var(--gold2);text-align:center}
+.why h2{margin:4px 0 6px;font-family:var(--serif);font-size:22px;letter-spacing:4px;color:var(--gold2);text-align:center;font-weight:600}
+.why .why-lead{margin:0 auto 16px;max-width:760px;text-align:center;color:var(--mut);font-size:13px;line-height:1.55}
+.why .tw{overflow-x:auto;margin:12px 0;border:1px solid var(--line2);border-radius:6px}
+.why table{border-collapse:collapse;width:100%;font-size:13px;font-family:"Segoe UI",system-ui,sans-serif}
+.why th{font-family:var(--serif);font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:var(--gold);background:#17110c;text-align:left;padding:9px 11px}
+.why td{padding:8px 11px;border-top:1px solid var(--line);vertical-align:top;color:var(--txt);line-height:1.55}
+.why td:first-child{color:var(--gold2);font-family:var(--serif);font-size:12.5px;letter-spacing:.3px;white-space:nowrap}
+.why tbody tr:hover td{background:rgba(212,168,75,.05)}
+.why .why-cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0 8px}
+@media(max-width:900px){.why .why-cols{grid-template-columns:1fr}.why td:first-child{white-space:normal}}
+.why .why-col h3{margin:0 0 8px;font-family:var(--serif);font-size:15px;letter-spacing:.6px;color:var(--gold2)}
+.why .why-col.mon h3{color:var(--ice)}
+.why .why-col ul{margin:0;padding-left:18px}
+.why .why-col li{margin:6px 0;font-size:13px;line-height:1.55;color:var(--txt)}
+.why .why-src{margin:12px auto 0;max-width:860px;text-align:center;color:var(--mut);font-size:11.5px;line-height:1.5}
+.why .why-src a{color:var(--ice)}
+.why .why-more{display:block;text-align:center;margin:10px 0 0;font-family:var(--serif);font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--ice);text-decoration:none}
+.why .why-more:hover{border-bottom:1px solid var(--ice)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
 /* ── Ecosystem roadmap ── */
@@ -162,8 +187,7 @@ footer{border-top:1px solid var(--line2);margin-top:14px;padding-top:16px;line-h
 .roadmap .rm-kicker{margin:0;font-family:var(--serif);font-size:11px;letter-spacing:4px;text-transform:uppercase;color:var(--gold2);text-align:center}
 .roadmap h2{margin:4px 0 6px;font-family:var(--serif);font-size:22px;letter-spacing:4px;color:var(--gold2);text-align:center;font-weight:600}
 .roadmap .rm-lead{margin:0 auto 16px;max-width:720px;text-align:center;color:var(--mut);font-size:13px;line-height:1.55}
-.rm-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
-@media(max-width:1000px){.rm-grid{grid-template-columns:1fr}}
+.rm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
 .rm-card{display:flex;flex-direction:column;min-height:100%;padding:16px 16px 14px}
 .rm-card .rm-num{font-family:var(--serif);color:var(--gold2);letter-spacing:3px;font-size:12px;opacity:.85;margin-bottom:6px}
 .rm-card h3{margin:0 0 8px;font-family:var(--serif);font-size:16px;letter-spacing:.4px;color:var(--gold2);line-height:1.35;font-weight:600}
@@ -250,7 +274,7 @@ button:active{transform:translateY(1px)}
 .rm-wp{font-family:var(--serif);font-size:12px;letter-spacing:2px;text-transform:uppercase;color:var(--ice);text-decoration:none;margin-top:4px;border-bottom:1px solid transparent;transition:.2s}
 .rm-wp:hover{border-bottom-color:var(--ice)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-@media(max-width:700px){.wplink{margin-left:0}.emblem{width:62px;height:62px}.emblem .valknut{width:38px;height:38px}.trwrap{margin-left:0}}
+@media(max-width:700px){.headnav,.wplink{margin-left:0}.emblem{width:62px;height:62px}.emblem .valknut{width:38px;height:38px}.trwrap{margin-left:0}}
 
 
 .docnav{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:1100px;margin:14px auto 0;padding:0 26px;position:relative;z-index:1}
