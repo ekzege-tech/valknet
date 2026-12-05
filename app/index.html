@@ -276,15 +276,16 @@ ol.check li.next .t b{color:var(--gold2)}
 <section class="view" id="v-swap">
   <div class="card"><h2><span class="r">ᛋ</span> Swap to VALK <span class="x">practice network</span></h2>
     <div class="note" id="swapLabel" style="border-left-color:var(--ember);color:var(--gold2)"><b>Test network, demo rate, not real money.</b><br><span class="notranslate" translate="no">Тестовая сеть, демо-курс, не настоящие деньги</span></div>
-    <div class="note">These are free test tokens named like USDT, BTC, ETH and XRP. They are not the real coins and have no value. The rates are made-up round numbers for the demo, not market prices. Nothing here can be bought or sold for real money.</div>
+    <div class="note">You can swap practice SOL, or free test tokens named like USDT, BTC, ETH and XRP. The test tokens are not the real coins. Devnet SOL is practice SOL from public faucets. None of this has money value. The rates are made-up round numbers for the demo, not market prices. Nothing here can be bought or sold for real money.</div>
     <div id="swapBals" class="mut" style="margin-top:10px"></div>
     <label style="margin-top:10px">You pay</label>
     <div class="row"><input id="swAmt" inputmode="decimal" placeholder="Amount" autocomplete="off"><select id="swSym" style="max-width:120px"></select></div>
     <div class="note" id="swQuote">Enter an amount to see how much VALK you get.</div>
+    <div class="note" id="swSolHint" style="display:none">Devnet SOL comes from public faucets, not from us, and still has no money value. Get some at <a href="https://faucet.solana.com/" target="_blank" rel="noopener">faucet.solana.com ↗</a> (choose “devnet”), then swap it here at the demo rate (1 SOL = 500 VALK, a made-up number).</div>
     <div class="row"><button class="pri" id="bSwap">Swap to VALK</button><button class="sm" id="bSwapClaim">Get free test tokens</button><button class="sm ghost" id="bSwapMax" type="button">Max</button></div>
     <div class="out" id="swapOut"></div>
     <details class="adv"><summary>How this works</summary>
-      <div class="note">You send the test token to the ValkNet test treasury and receive VALK back in the same transaction, so either both happen or neither. The network fee is covered for you. Limits per day keep the free tap fair. On a future mainnet this same screen would route through a swap aggregator (Jupiter) for real tokens such as USDC or USDT and wrapped BTC or ETH. XRP has no native Solana version, so it would not be offered.</div>
+      <div class="note">You send the asset to the ValkNet test treasury and receive VALK back in the same transaction, so either both happen or neither. Practice SOL is sent as native SOL (a normal System transfer, no wrap). The network fee is covered for you. Limits per day keep the free tap fair, including when swapping SOL from a public faucet. On a future mainnet this same screen would route through a swap aggregator (Jupiter) for SOL, USDC or USDT, and wrapped BTC or ETH. XRP has no native Solana version, so it would not be offered.</div>
     </details>
   </div>
 </section>

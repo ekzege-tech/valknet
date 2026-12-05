@@ -1069,8 +1069,9 @@ const SWAP_CONFIG = {
   networks: {
     devnet: {
       provider: 'treasury', cluster: 'devnet', valkMint: VALK_MINT,
-      // `rate` = VALK per 1 whole token — arbitrary round demo numbers, NOT market prices. `claim` = free test tokens per address per day.
+      // `rate` = VALK per 1 whole token — arbitrary round demo numbers, NOT market prices. `claim` = free test tokens per address per day (omitted for native SOL; get it from a public devnet faucet).
       tokens: {
+        SOL: { native: true, decimals: 9, name: 'Devnet SOL', rate: 500n },
         tUSDT: { mint: '88kiNoZ6Radn1Txw9ovvwywExRGcjfQ25CYHdunr96Bf', decimals: 6, name: 'Test USDT', rate: 10n, claim: '100' },
         tBTC: { mint: '5FKfuhhikqi8ZzsJQ3QJZptRen3GLCL34ihbWsGsWG9k', decimals: 8, name: 'Test BTC', rate: 2000n, claim: '0.1' },
         tETH: { mint: '5B2NtcpUGKadQcepkB5XEWJ3sQL9ycZmbzoHZbwo2Ggu', decimals: 8, name: 'Test ETH', rate: 200n, claim: '1' },
@@ -1082,6 +1083,7 @@ const SWAP_CONFIG = {
       jupiter: { api: 'https://lite-api.jup.ag/swap/v1', slippageBps: 50 }, rpc: 'https://api.mainnet-beta.solana.com',
       // Reference mainnet mints (verify before shipping). Real tokens only; no XRP.
       tokens: {
+        SOL: { mint: 'So11111111111111111111111111111111111111112', decimals: 9, name: 'SOL', native: true },
         USDC: { mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', decimals: 6, name: 'USDC' },
         USDT: { mint: 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', decimals: 6, name: 'USDT' },
         wBTC: { mint: '3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh', decimals: 8, name: 'Wrapped BTC (Wormhole)' },
@@ -1101,14 +1103,15 @@ function swapQuote(sym, amountIn) {
   if (out > BigInt(SWAP_CONFIG.limits.maxOutValk) * 10n ** 9n) throw new Error(`swap too large (max ${SWAP_CONFIG.limits.maxOutValk} VALK per swap)`);
   return { out, rate: t.rate, decimals: t.decimals };
 }
-const claimBase = (sym) => { const t = swapTokenOf(sym); return BigInt(toBase(t.claim, t.decimals)); };
+const claimBase = (sym) => { const t = swapTokenOf(sym); if (t.native || !t.claim) throw new Error(sym + ' is not claimable here — get devnet SOL from a public faucet'); return BigInt(toBase(t.claim, t.decimals)); };
 /** Strict parse of a /api/swap request body (also used by the Worker). */
 function parseSwapRequest(b) {
   b = b || {}; const action = b.action;
   if (action !== 'claim' && action !== 'swap') throw new Error('unknown action');
   if (!isSolAddr(String(b.address || ''))) throw new Error('invalid Solana address');
   if (!isSolAddr(String(b.blockhash || ''))) throw new Error('invalid blockhash');
-  swapTokenOf(String(b.symbol));
+  const t = swapTokenOf(String(b.symbol));
+  if (action === 'claim' && (t.native || !t.claim)) throw new Error(b.symbol + ' is not claimable here — get devnet SOL from a public faucet');
   const r = { action, address: b.address, symbol: b.symbol, blockhash: b.blockhash };
   if (action === 'swap') { if (!/^\d{1,20}$/.test(String(b.amount))) throw new Error('invalid amount'); r.amountIn = BigInt(b.amount); r.out = swapQuote(b.symbol, r.amountIn).out; }
   return r;
@@ -1118,11 +1121,13 @@ function claimIxs(user, faucet, sym) {
   const t = swapTokenOf(sym), mine = ataOf(user, t.mint);
   return [IX.createAtaIdempotent(faucet, mine, user, t.mint), IX.transferChecked(ataOf(faucet, t.mint), t.mint, mine, faucet, claimBase(sym), t.decimals)];
 }
-/** Atomic devnet swap: user sends test tokens to the treasury (user signs), treasury sends VALK back (faucet signs). Fee payer = faucet. */
+/** Atomic devnet swap: user sends the asset to the treasury (user signs), treasury sends VALK back (faucet signs). Fee payer = faucet.
+ *  Native SOL is a System transfer to the treasury address (no wrap). Test tokens are Token-2022 transferChecked. */
 function swapIxs(user, faucet, sym, amountIn) {
   const t = swapTokenOf(sym), { out } = swapQuote(sym, amountIn), mine = ataOf(user, VALK_MINT);
-  return [IX.createAtaIdempotent(faucet, mine, user, VALK_MINT),
-    IX.transferChecked(ataOf(user, t.mint), t.mint, ataOf(faucet, t.mint), user, BigInt(amountIn), t.decimals),
+  const pay = t.native ? IX.systemTransfer(user, faucet, BigInt(amountIn))
+    : IX.transferChecked(ataOf(user, t.mint), t.mint, ataOf(faucet, t.mint), user, BigInt(amountIn), t.decimals);
+  return [IX.createAtaIdempotent(faucet, mine, user, VALK_MINT), pay,
     IX.transferChecked(ataOf(faucet, VALK_MINT), VALK_MINT, mine, faucet, out, VALK_DECIMALS)];
 }
 const swapRequestMessage = (r, faucet) => compileMessage(faucet, r.action === 'claim' ? claimIxs(r.address, faucet, r.symbol) : swapIxs(r.address, faucet, r.symbol, r.amountIn), r.blockhash);
@@ -1196,11 +1201,18 @@ async function sendValkFeeInValk(kp, to, amountBase) {
 async function swapInfo() { return relayJson('/api/swap'); }
 async function swapRequest(kp, action, symbol, amountIn) {
   const info = await swapInfo(); if (!isSolAddr(info.address)) throw new Error('unexpected swap response');
-  const sym = swapTokenOf(symbol); const [pool, valkPool, mine] = await Promise.all([getBalances(info.address, VALK_MINT), getBalances(info.address, sym.mint), getBalances(kp.address, sym.mint)]);
+  const t = swapTokenOf(symbol); if (action === 'claim' && (t.native || !t.claim)) throw new Error(symbol + ' is not claimable here — get devnet SOL from a public faucet');
+  const fetches = [getBalances(info.address, VALK_MINT), getBalances(kp.address, t.native ? undefined : t.mint)];
+  if (!t.native && action === 'claim') fetches.push(getBalances(info.address, t.mint));
+  const [pool, mine, srcPool] = await Promise.all(fetches);
   if (pool.lamports < FAUCET_MIN_SOL) throw codeErr('SPONSOR_OUT', 'Free fee sponsoring is used up for now. Try again later.');
   const need = action === 'claim' ? claimBase(symbol) : swapQuote(symbol, amountIn).out;
-  if (action === 'claim' && valkPool.valk < need) throw codeErr('EMPTY', 'The test-token tap is empty right now. Please try again later.');
-  if (action === 'swap') { if (pool.valk < need) throw codeErr('EMPTY', 'The VALK pool is empty right now. Please try again later.'); if (mine.valk < BigInt(amountIn)) throw new Error(`You don’t have enough ${symbol}. Get free ${symbol} first.`); }
+  if (action === 'claim' && srcPool.valk < need) throw codeErr('EMPTY', 'The test-token tap is empty right now. Please try again later.');
+  if (action === 'swap') {
+    if (pool.valk < need) throw codeErr('EMPTY', 'The VALK pool is empty right now. Please try again later.');
+    const have = t.native ? mine.lamports : mine.valk;
+    if (have < BigInt(amountIn)) throw new Error(t.native ? 'You don’t have enough SOL. Get practice SOL at faucet.solana.com (devnet), then try again.' : `You don’t have enough ${symbol}. Get free ${symbol} first.`);
+  }
   const { value } = await rpc('getLatestBlockhash', [{ commitment: 'confirmed' }]);
   const req = { action, address: kp.address, symbol, blockhash: value.blockhash, ...(action === 'swap' ? { amount: String(amountIn) } : {}) };
   const j = await relayJson('/api/swap', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(req) });

@@ -204,25 +204,32 @@ $('bFaucet').onclick = () => getTokens($('bFaucet'), $('walOut')).catch(() => {}
 
 // ── Swap to VALK (devnet demo) ──
 const swTokens = () => V.swapNet().tokens;
+const swHave = (b, t) => t.native ? b.lamports : b.valk;
 function swQuoteText() {
   const sym = $('swSym').value, t = swTokens()[sym]; if (!t) return;
   try { const a = $('swAmt').value.trim(); if (!a) { $('swQuote').textContent = `Demo rate: 1 ${sym} = ${t.rate} VALK (made-up number, not a market price).`; return; }
     const q = V.swapQuote(sym, V.toBase(a, t.decimals)); $('swQuote').textContent = `You get about ${fmt(q.out)} VALK at the demo rate 1 ${sym} = ${t.rate} VALK (made-up number, not a market price).`; }
-  catch (e) { $('swQuote').textContent = /too large/.test(e.message) ? e.message : /amount/.test(e.message) ? 'Enter a valid amount, like 5 or 2.5' : e.message; }
+  catch (e) { $('swQuote').textContent = /too large/.test(e.message) ? e.message : /amount/.test(e.message) ? 'Enter a valid amount, like 5 or 0.01' : e.message; }
+}
+function swSync() {
+  const t = swTokens()[$('swSym').value];
+  $('bSwapClaim').style.display = t && t.native ? 'none' : '';
+  const h = $('swSolHint'); if (h) h.style.display = t && t.native ? '' : 'none';
+  swQuoteText();
 }
 async function renderSwap() {
   const sel = $('swSym'); if (!sel.options.length) Object.entries(swTokens()).forEach(([s, t]) => { const o = document.createElement('option'); o.value = s; o.textContent = s; o.title = t.name; sel.appendChild(o); });
-  swQuoteText();
-  try { const rows = await Promise.all(Object.entries(swTokens()).map(async ([s, t]) => { const b = await V.getBalances(KP.address, t.mint); return `${s}: <b>${esc(fmt(b.valk, t.decimals))}</b>`; }));
+  swSync();
+  try { const rows = await Promise.all(Object.entries(swTokens()).map(async ([s, t]) => { const b = await V.getBalances(KP.address, t.native ? undefined : t.mint); return `${s}: <b>${esc(fmt(swHave(b, t), t.decimals))}</b>`; }));
     const v = await V.getBalances(KP.address); $('swapBals').innerHTML = `VALK: <b>${esc(fmt(v.valk))}</b> · ` + rows.join(' · '); } catch (_) {}
 }
-$('swSym').onchange = swQuoteText; $('swAmt').oninput = swQuoteText;
-$('bSwapMax').onclick = async () => { const sym = $('swSym').value, t = swTokens()[sym]; try { const b = await V.getBalances(KP.address, t.mint); $('swAmt').value = V.fromBase(b.valk.toString(), t.decimals); swQuoteText(); } catch (_) {} };
+$('swSym').onchange = swSync; $('swAmt').oninput = swQuoteText;
+$('bSwapMax').onclick = async () => { const sym = $('swSym').value, t = swTokens()[sym]; try { const b = await V.getBalances(KP.address, t.native ? undefined : t.mint); $('swAmt').value = V.fromBase(swHave(b, t).toString(), t.decimals); swQuoteText(); } catch (_) {} };
 async function swapAction(kind) {
   const out = $('swapOut'); if (busy) return; busy = true; $('bSwap').disabled = $('bSwapClaim').disabled = true;
   try {
     const sym = $('swSym').value, t = swTokens()[sym];
-    if (kind === 'claim') { set(out, spin(`Getting free test ${sym}… (about 10 seconds)`), 'mut'); const r = await V.requestTestToken(KP, sym); set(out, `✔ You received ${esc(fmt(r.amount, t.decimals))} free test ${esc(sym)}. ${txLink(r.signature)}`, 'ok'); }
+    if (kind === 'claim') { if (t.native) throw new Error('SOL is not claimed here. Get practice SOL at faucet.solana.com (choose devnet), then swap it.'); set(out, spin(`Getting free test ${sym}… (about 10 seconds)`), 'mut'); const r = await V.requestTestToken(KP, sym); set(out, `✔ You received ${esc(fmt(r.amount, t.decimals))} free test ${esc(sym)}. ${txLink(r.signature)}`, 'ok'); }
     else { const a = V.toBase($('swAmt').value.trim(), t.decimals); set(out, spin('Swapping… (about 10 seconds)'), 'mut'); const r = await V.swapToValk(KP, sym, a); set(out, `✔ Swapped ${esc($('swAmt').value.trim())} ${esc(sym)} for ${esc(fmt(r.amount))} test VALK (demo rate, not real money). ${txLink(r.signature)}`, 'ok'); $('swAmt').value = ''; }
     renderSwap(); refreshBal();
   } catch (er) { set(out, esc(/amount/.test(er.message) && !/Not enough|enough/.test(er.message) ? 'Enter a valid amount, like 5 or 2.5' : errMsg(er)), 'bad'); }

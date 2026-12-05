@@ -16,14 +16,20 @@ test('swap: demo rates in one config, integer math rounds down, dust and oversiz
   assert.equal(V.swapQuote('tUSDT', '1000000').out, 10_000_000_000n, '1 tUSDT = 10 VALK (demo)');
   assert.equal(V.swapQuote('tBTC', '1000000').out, 20_000_000_000n, '0.01 tBTC = 20 VALK (demo)');
   assert.equal(V.swapQuote('tXRP', '1').out, 5000n);
+  assert.equal(V.swapQuote('SOL', '1000000000').out, 500_000_000_000n, '1 SOL = 500 VALK (demo)');
+  assert.equal(V.swapQuote('SOL', '10000000').out, 5_000_000_000n, '0.01 SOL = 5 VALK (demo)');
   assert.throws(() => V.swapQuote('tUSDT', '0'));
   assert.throws(() => V.swapQuote('tUSDT', '-1'));
   assert.throws(() => V.swapQuote('tUSDT', '200000000'), /too large/, '200 tUSDT = 2000 VALK > per-swap cap');
+  assert.throws(() => V.swapQuote('SOL', '3000000000'), /too large/, '3 SOL = 1500 VALK > per-swap cap');
   assert.throws(() => V.swapQuote('BTC', '1'), /unknown token/);
   assert.throws(() => V.swapQuote('constructor', '1'), /unknown token/);
   assert.match(V.SWAP_CONFIG.label, /Тестовая сеть, демо-курс, не настоящие деньги/);
-  assert.equal(T.tXRP.name, 'Test XRP'); assert.ok(!('XRP' in V.SWAP_CONFIG.networks.mainnet.tokens), 'XRP not offered on mainnet');
-  for (const t of Object.values(T)) assert.ok(V.isSolAddr(t.mint));
+  assert.equal(T.tXRP.name, 'Test XRP'); assert.equal(T.SOL.native, true); assert.equal(T.SOL.rate, 500n); assert.equal(T.SOL.claim, undefined);
+  assert.ok(!('XRP' in V.SWAP_CONFIG.networks.mainnet.tokens), 'XRP not offered on mainnet');
+  assert.equal(V.SWAP_CONFIG.networks.mainnet.tokens.SOL.mint, 'So11111111111111111111111111111111111111112');
+  assert.equal(V.SWAP_CONFIG.networks.mainnet.tokens.SOL.native, true);
+  for (const [s, tok] of Object.entries(T)) if (!tok.native) assert.ok(V.isSolAddr(tok.mint), s);
 });
 
 test('swap: request parsing is strict', () => {
@@ -32,13 +38,34 @@ test('swap: request parsing is strict', () => {
   for (const bad of [{ ...ok, action: 'x' }, { ...ok, address: 'abc' }, { ...ok, blockhash: '1' }, { ...ok, symbol: 'ETH' }, { ...ok, amount: '1e9' }, { ...ok, amount: '0' }, { ...ok, amount: '99999999999999999999' }, null])
     assert.throws(() => V.parseSwapRequest(bad));
   assert.equal(V.parseSwapRequest({ ...ok, action: 'claim' }).amountIn, undefined);
+  const sol = { action: 'swap', address: user().address, symbol: 'SOL', blockhash: BH, amount: '10000000' };
+  assert.equal(V.parseSwapRequest(sol).out, 5_000_000_000n);
+  assert.throws(() => V.parseSwapRequest({ ...sol, action: 'claim' }), /not claimable/);
+  assert.throws(() => V.claimBase('SOL'), /not claimable/);
+  assert.throws(() => V.claimIxs(user().address, fk.address, 'SOL'), /not claimable/);
 });
 
 test('swap: mainnet provider is config-only and stays off until a VALK mint is set', async () => {
   const C = loadCore(); C.SWAP_CONFIG.active = 'mainnet';
   assert.equal(C.swapNet().provider, 'jupiter');
   await assert.rejects(() => C.swapToValk(user(), 'USDC', '1000000'), /not enabled yet/);
+  await assert.rejects(() => C.swapToValk(user(), 'SOL', '1000000000'), /not enabled yet/);
   assert.throws(() => C.swapQuote('USDC', '1'), /devnet-only/);
+  assert.ok('SOL' in C.swapNet().tokens);
+});
+
+test('swap: SOL is a native System transfer to the treasury in the same co-signed message', () => {
+  const u = user().address, ixs = V.swapIxs(u, fk.address, 'SOL', 10_000_000n);
+  assert.equal(ixs.length, 3);
+  assert.equal(ixs[1].programId, '11111111111111111111111111111111', 'native SOL, no wrap');
+  assert.equal(ixs[1].keys[0].pubkey, u);
+  assert.equal(ixs[1].keys[1].pubkey, fk.address);
+  assert.equal(ixs[2].programId, V.TOKEN22);
+  const { signerKeys, message } = V.compileMessage(fk.address, ixs, BH);
+  assert.deepEqual([...signerKeys], [fk.address, u]);
+  // a SPL transfer of tUSDT still uses Token-2022, not System
+  assert.notEqual(V.swapIxs(u, fk.address, 'tUSDT', 1_000_000n)[1].programId, '11111111111111111111111111111111');
+  void message;
 });
 
 test('swap: signSerializedTx puts our signature in our slot (legacy and v0) and refuses foreign transactions', () => {
@@ -81,6 +108,9 @@ test('fee payer: every way to drain or abuse the relay is rejected', () => {
   rej([V.IX.transferChecked(ua, MINT, V.ataOf(to, MINT), u.address, 5n, 6), good()[1]], /only VALK transfers/);
   // SOL out of the fee payer, token approve/close/set-authority, memo, compute budget
   rej([V.IX.systemTransfer(fk.address, u.address, 1_000_000n), ...good()], /instruction not allowed/);
+  // a SOL System transfer to the treasury is valid only in a swap message, never on the fee-in-VALK path
+  rej([V.IX.systemTransfer(u.address, fk.address, 10_000_000n), ...good()], /instruction not allowed/);
+  rej([good()[0], V.IX.systemTransfer(u.address, fk.address, 10_000_000n), good()[1]], /instruction not allowed/);
   rej([V.IX.closeAccount(fa, u.address, fk.address), ...good()], /instruction not allowed/);
   rej([{ programId: V.TOKEN22, keys: [{ pubkey: ua, isSigner: false, isWritable: true }, { pubkey: other(), isSigner: false, isWritable: false }, { pubkey: u.address, isSigner: true, isWritable: false }], data: Uint8Array.of(4, 1, 0, 0, 0, 0, 0, 0, 0) }, ...good()], /instruction not allowed/);
   // create-ATA abuse: other payer, wrong mint, faucet as owner, two creates
@@ -110,12 +140,12 @@ test('fee payer: every way to drain or abuse the relay is rejected', () => {
 
 // ── worker end-to-end (mock devnet RPC; the Worker never calls an RPC) ──
 function rig() {
-  const state = { sent: [], pool: 1_000_000_000_000_000n, userTok: new Map(), lamports: 200_000_000, exists: false, bh: BH };
+  const state = { sent: [], pool: 1_000_000_000_000_000n, userTok: new Map(), lamports: 200_000_000, exists: false, bh: BH, userLamports: 0 };
   const rpcMock = async (body) => {
     const { method, params } = JSON.parse(body);
     const isF = params[0] === fk.address, mint = params[1] && params[1].mint;
     const tok = (amt) => ({ value: amt > 0n ? [{ pubkey: 'x', account: { data: { parsed: { info: { tokenAmount: { amount: String(amt), decimals: 9 } } } } } }] : [] });
-    const r = { getBalance: { value: isF ? state.lamports : 0 }, getTokenAccountsByOwner: tok(isF ? state.pool : (state.userTok.get(mint) ?? 0n)),
+    const r = { getBalance: { value: isF ? state.lamports : state.userLamports }, getTokenAccountsByOwner: tok(isF ? state.pool : (state.userTok.get(mint) ?? 0n)),
       getAccountInfo: { value: state.exists ? { lamports: 1 } : null }, getLatestBlockhash: { value: { blockhash: state.bh } }, sendTransaction: 'ok',
       getSignatureStatuses: { value: [{ confirmationStatus: 'confirmed', err: null }] } }[method];
     if (method === 'sendTransaction') state.sent.push(Buffer.from(params[0], 'base64'));
@@ -158,6 +188,28 @@ test('swap worker: GET info, claim → atomic swap (two signatures, exact rebuil
     // pool empty / out of SOL are explicit errors on the client
     state.pool = 0n; assert.equal(await C.swapToValk(user(), 'tUSDT', '1000000').catch((e) => e.code), 'EMPTY');
     state.pool = 10n ** 15n; state.lamports = 1_000_000; assert.equal(await C.requestTestToken(user(), 'tETH').catch((e) => e.code), 'SPONSOR_OUT');
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('swap worker: native SOL → VALK is co-signed atomically, claim is rejected, caps still apply', async () => {
+  const { state, mk } = rig(), { w, C } = await mk(), u = user(), realFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error('Worker не ходит в RPC'); };
+  try {
+    const info = await (await w.fetch(new Request('http://valk.local/api/swap'))).json();
+    assert.equal(info.tokens.SOL.rate, '500'); assert.equal(info.tokens.SOL.decimals, 9);
+    assert.equal((await post(w, '/api/swap', { action: 'claim', address: u.address, symbol: 'SOL', blockhash: BH })).status, 400);
+    state.userLamports = 20_000_000;
+    const s = await C.swapToValk(u, 'SOL', '10000000'); assert.equal(s.amount, 5_000_000_000n, '0.01 SOL → 5 VALK');
+    const tx = state.sent.at(-1), msg = tx.subarray(129), ref = C.compileMessage(fk.address, C.swapIxs(u.address, fk.address, 'SOL', 10_000_000n), state.bh);
+    assert.equal(tx[0], 2); assert.deepEqual(Buffer.from(msg), Buffer.from(ref.message));
+    assert.ok(verify(null, msg, spki(fk), tx.subarray(1, 65)) && verify(null, msg, spki(u), tx.subarray(65, 129)));
+    assert.equal(C.swapIxs(u.address, fk.address, 'SOL', 10_000_000n)[1].programId, '11111111111111111111111111111111');
+    // not enough SOL
+    assert.match(await C.swapToValk(u, 'SOL', '20000001').catch((e) => e.message), /enough SOL/);
+    // same message is idempotent
+    const body = { action: 'swap', address: u.address, symbol: 'SOL', blockhash: state.bh, amount: '10000000' };
+    assert.equal((await post(w, '/api/swap', body)).status, 200);
+    assert.equal((await post(w, '/api/swap', body)).status, 200);
   } finally { globalThis.fetch = realFetch; }
 });
 

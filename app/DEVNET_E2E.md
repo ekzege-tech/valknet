@@ -73,3 +73,9 @@ Test mints (Token-2022, metadata, mint authority = project devnet payer): tUSDT 
 - swap 50 tXRP → 250 VALK: 2ChXZN4cQA7DqkJNMZDPAmqkeGZ1vZDBz6HdGsjXJpUmY4HdSYECrXHDVohn2K9XDFsqpygT2fFLk6VvczqTrNcQ
 - send paying fee in VALK (0.25 VALK, new recipient account): BDdvF7agGuBFn53EgtBXLs4P1G7jeRZxwaBZ8z3bVWEBUTjLoGEwK6wt6ngGWBWbBhvVbt561h9jurdUAWYRQAx
 Earlier run (tUSDT): swap 5 tUSDT → 50 VALK 2KJENgFJY3cBs8myKYCRBPMZysPHZG4B88VRxESYPd1Ymcq2S3M8eb1bWR7uNCazt3PFKS4bCvHhc4baN9UUhq9Z.
+
+## Native SOL → VALK swap (Dec 6, 2026, live, `node tools/swap-sol-live-e2e.mjs`)
+Fresh wallet funded with 0.015 practice SOL → swap 0.01 SOL → 5 VALK at the demo rate (1 SOL = 500 VALK). Native System transfer to the treasury in the same co-signed transaction (no wrap). Devnet only, not real money.
+- fund: U3h3DYUk62QA4aT3cAnnZXifPPyKssSDCmCgZvrhm2wsNprhvHuYkpUoFfSF9P14ySXDgdmakBAJsa29s4b7VHD
+- swap 0.01 SOL → 5 VALK: 5rCrwk7YmoNAK32sEPLcwDHm1izMdHHThVjthGA8PfkK8vdqTs47jUPVW4U1KcmFMYHUC9Rf9FnP9sSGDrEyCbCn
+Explorer (devnet): https://explorer.solana.com/tx/5rCrwk7YmoNAK32sEPLcwDHm1izMdHHThVjthGA8PfkK8vdqTs47jUPVW4U1KcmFMYHUC9Rf9FnP9sSGDrEyCbCn?cluster=devnet
