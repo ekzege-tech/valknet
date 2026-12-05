@@ -1,0 +1,6 @@
+{
+ "v": 1,
+ "payload": "{\"v\":1,\"network\":\"solana-devnet\",\"seq\":1,\"note\":\"ValkNet relay registry (devnet). Curated and signed by the maintainer key; see RUN_A_RELAY.md to add yours.\",\"relays\":[{\"url\":\"https://valknet-app.valknet.workers.dev\",\"name\":\"ValkNet home relay (Odin)\",\"operator\":\"ValkNet maintainer\",\"reward\":\"F4DBKui3Wz6hyYwR9rcWnNRbbD4j1p8NiiGAPGfrYqmt\",\"kind\":\"cloudflare\",\"added\":\"2026-12-05\"},{\"url\":\"https://valknet-relay-2.valknet.workers.dev\",\"name\":\"Heimdall relay #2 (independent instance)\",\"operator\":\"ValkNet maintainer\",\"reward\":\"F4DBKui3Wz6hyYwR9rcWnNRbbD4j1p8NiiGAPGfrYqmt\",\"kind\":\"cloudflare\",\"added\":\"2026-12-05\"}],\"signed\":\"2026-12-05T05:18:39.865Z\"}",
+ "sig": "8be1432d64cb503797e3788c05c63f48ff3a6a6bdcb65c6f1d2417cb87f58685262faebcae20fd76dc122186336d542eca4c1c9ea62cfe06a27049ab6eabc10f",
+ "pub": "4b1a45462c38214d1e08528010948645fd1b9c0cd5804b00d64d807d6629ff6f"
+}

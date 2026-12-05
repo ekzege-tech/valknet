@@ -96,7 +96,7 @@ tbody tr:hover td{background:rgba(212,168,75,.05)}
 .docfoot{max-width:1100px;margin:6px auto 0;padding:0 26px 30px}
 @media(max-width:700px){.doc{padding:16px 14px 12px}.dochero{padding:18px 16px}}
 `;
-const NAV = (cur) => `<nav class="docnav"><a href="/">Home</a><a href="/whitepaper"${cur === 'w' ? ' class="on"' : ''}>Whitepaper</a><a href="/tokenomics"${cur === 't' ? ' class="on"' : ''}>Tokenomics</a><a href="https://valknet-app.valknet.workers.dev/" target="_blank" rel="noopener">App (devnet)</a><a href="https://t.me/valknet" target="_blank" rel="noopener">Telegram</a><a href="https://github.com/ekzege-tech/valknet" target="_blank" rel="noopener">GitHub</a></nav>`;
+const NAV = (cur) => `<nav class="docnav"><a href="/">Home</a><a href="/whitepaper"${cur === 'w' ? ' class="on"' : ''}>Whitepaper</a><a href="/tokenomics"${cur === 't' ? ' class="on"' : ''}>Tokenomics</a><a href="https://valknet-app.valknet.workers.dev/" target="_blank" rel="noopener">App (devnet)</a><a href="/run-a-relay"${cur === 'r' ? ' class="on"' : ''}>Run a relay</a><a href="https://t.me/valknet" target="_blank" rel="noopener">Telegram</a><a href="https://github.com/ekzege-tech/valknet" target="_blank" rel="noopener">GitHub</a></nav>`;
 function page({ file, md, cur, desc, sib }) {
   const r = render(read(md));
   const html = `<!doctype html>
@@ -144,3 +144,4 @@ document.querySelectorAll('section.doc').forEach(function(s){o.observe(s)})})();
 }
 page({ file: 'whitepaper.html', md: 'WHITEPAPER.md', cur: 'w', desc: 'ValkNet whitepaper: post-quantum anonymous messaging and stealth payments on Solana — architecture, threat model, limitations, VALK utility, tokenomics, roadmap and risks.', sib: 'See also <a href="/tokenomics">Tokenomics</a>' });
 page({ file: 'tokenomics.html', md: 'TOKENOMICS.md', cur: 't', desc: 'VALK utility and tokenomics: fixed 100,000,000 supply, allocation, vesting, relay postage, bonds, burn and mainnet gates. Not an investment; no price or listing promised.', sib: 'See also <a href="/whitepaper">Whitepaper</a>' });
+page({ file: 'run-a-relay.html', md: 'RUN_A_RELAY.md', cur: 'r', desc: 'Run a ValkNet relay: one-command Cloudflare Worker or Node/Docker, signed relay registry, multi-relay delivery, delivery receipts and the devnet reward tally.', sib: 'See also <a href="/whitepaper">Whitepaper</a> · <a href="/tokenomics">Tokenomics</a>' });

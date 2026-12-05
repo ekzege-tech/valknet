@@ -290,6 +290,7 @@ button:active{transform:translateY(1px)}
   <nav class="headnav" aria-label="Site">
     <a class="wplink" href="#why">Why ValkNet</a>
     <a class="wplink" href="/whitepaper">Whitepaper</a>
+    <a class="wplink" href="/run-a-relay">Run a relay</a>
     <a class="wplink" href="https://t.me/valknet" target="_blank" rel="noopener">Telegram</a>
   </nav>
   <div class="trwrap notranslate" translate="no">
@@ -482,7 +483,7 @@ button:active{transform:translateY(1px)}
       <tr><td>On-chain payment privacy</td><td>Stealth addresses hide the <em>recipient link</em> only. Sender wallet, amount and mint stay visible on <span class="notranslate" translate="no">Solana</span>.</td><td>Stealth addresses, ring signatures and <span class="notranslate" translate="no">RingCT</span> hide recipient, signer (among a ring) and amount by default.</td></tr>
       <tr><td>Messaging</td><td>Built-in end-to-end encrypted chat (sealed sender, fixed-size onion)</td><td>A currency and wallets — not a built-in messenger</td></tr>
       <tr><td>Post-quantum</td><td>Messages, onion layers and payment <em>cheques</em> use hybrid <span class="notranslate" translate="no">X25519 + ML-KEM-768</span> (FIPS 203). <span class="notranslate" translate="no">Solana</span> signatures and sender authentication are still classical.</td><td>Live protocol is classical elliptic-curve crypto (<span class="notranslate" translate="no">CLSAG</span>, stealth, <span class="notranslate" translate="no">RingCT</span>). <span class="notranslate" translate="no">FCMP++</span> / <span class="notranslate" translate="no">Carrot</span> is in beta stressnet, not on mainnet, and would still use elliptic-curve spend authorization. <span class="notranslate" translate="no">Jamtis-PQ</span> is research for payment privacy, not forge-proof spends.</td></tr>
-      <tr><td>Network</td><td>One <span class="notranslate" translate="no">Cloudflare</span> relay run by the author. <span class="notranslate" translate="no">Solana</span> devnet. Unaudited.</td><td>Global peer-to-peer network, many protocol reviews, production mainnet</td></tr>
+      <tr><td>Network</td><td>Open relay network: anyone can run a relay, but both listed relays are run by the author today. <span class="notranslate" translate="no">Solana</span> devnet. Unaudited.</td><td>Global peer-to-peer network, many protocol reviews, production mainnet</td></tr>
       <tr><td>Speed and fees</td><td>Settles on <span class="notranslate" translate="no">Solana</span>: seconds, typically very low fees</td><td>About two minutes per block</td></tr>
       <tr><td>Getting started</td><td>Installable <span class="notranslate" translate="no">PWA</span>, invite and pay-by-link, fee-sponsored faucet (no <span class="notranslate" translate="no">SOL</span> needed to try)</td><td>Dedicated wallets; you need <span class="notranslate" translate="no">XMR</span> to transact</td></tr>
       <tr><td>Issuance</td><td>No mining of <span class="notranslate" translate="no">VALK</span>. Payments inherit <span class="notranslate" translate="no">Solana</span> validator security.</td><td><span class="notranslate" translate="no">RandomX</span> proof-of-work and a tail emission</td></tr>
@@ -504,7 +505,7 @@ button:active{transform:translateY(1px)}
       <ul>
         <li>On-chain sender and amount privacy by default — the more important fact if you want private money <em>today</em>.</li>
         <li>Years of battle-testing, reviews and a decentralized network.</li>
-        <li><span class="notranslate" translate="no">ValkNet</span> is unaudited, runs on devnet, and depends on a single relay. It is not a production currency.</li>
+        <li><span class="notranslate" translate="no">ValkNet</span> is unaudited, runs on devnet, and its relays are all run by the author so far. It is not a production currency.</li>
       </ul>
     </article>
   </div>
@@ -553,7 +554,7 @@ button:active{transform:translateY(1px)}
 </section>
 
 <footer>
-  <span data-i="foot"></span> <a href="https://github.com/ekzege-tech/valknet" target="_blank" rel="noopener">github.com/ekzege-tech/valknet</a> · <a href="https://t.me/valknet" target="_blank" rel="noopener">Telegram</a> · <a href="#why">Why ValkNet</a> · <a href="/whitepaper">Whitepaper</a> · <a href="/tokenomics">Tokenomics</a>
+  <span data-i="foot"></span> <a href="https://github.com/ekzege-tech/valknet" target="_blank" rel="noopener">github.com/ekzege-tech/valknet</a> · <a href="https://t.me/valknet" target="_blank" rel="noopener">Telegram</a> · <a href="#why">Why ValkNet</a> · <a href="/whitepaper">Whitepaper</a> · <a href="/tokenomics">Tokenomics</a> · <a href="/run-a-relay">Run a relay</a>
 </footer>
 <div class="toast" id="toast"></div>
 

@@ -19,6 +19,12 @@
     "app:build": "node tools/build-app.mjs",
     "app:local": "node tools/app-local.mjs 8797",
     "app:ui-check": "node tools/app-ui-check.mjs",
-    "app:e2e": "node tools/app-devnet-e2e.mjs"
+    "app:e2e": "node tools/app-devnet-e2e.mjs",
+    "relay:start": "node relay/node/server.mjs",
+    "relay:health": "node tools/relay-health.mjs",
+    "relay:tally": "node tools/relay-tally.mjs",
+    "relay:register": "node tools/relay-register.mjs",
+    "relay:e2e": "node tools/relay-live-e2e.mjs",
+    "registry:sign": "node tools/registry-sign.mjs"
   }
 }

@@ -692,6 +692,23 @@ function parseSolanaSecret(input) {
 // ── Solana: PDA / ATA / transactions (same layout as src/solana-stealth.js) ──
 const SYSTEM_PROGRAM = '11111111111111111111111111111111', ATA_PROGRAM = 'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL';
 const LAMPORTS_PER_SIG = 5000n, GAS_LAMPORTS = 3000000n, VALK_DECIMALS = 9;
+/** Ed25519 point decoding and signature verification (RFC 8032, cofactorless), for the signed relay registry. */
+function edDecode(bytes) {
+  const b = Uint8Array.from(bytes); if (b.length !== 32) return null; const sign = b[31] >> 7; b[31] &= 0x7f; const y = leToBig(b); if (y >= P) return null;
+  const y2 = mod(y * y), u = mod(y2 - 1n), v = mod(ED_D * y2 + 1n), x2 = mod(u * inv(v));
+  let x = powmod(x2, (P + 3n) / 8n);
+  if (mod(x * x) !== x2) { x = mod(x * powmod(2n, (P - 1n) / 4n)); if (mod(x * x) !== x2) return null; }
+  if (x === 0n && sign) return null; if (Number(x & 1n) !== sign) x = P - x;
+  return [x, y, 1n, mod(x * y)];
+}
+function edVerify(publicKey, msg, sig) {
+  try {
+    publicKey = Uint8Array.from(publicKey); sig = Uint8Array.from(sig); if (publicKey.length !== 32 || sig.length !== 64) return false;
+    const A = edDecode(publicKey), R = edDecode(sig.subarray(0, 32)), s = leToBig(sig.slice(32)); if (!A || !R || s >= ED_L) return false;
+    const k = modL(leToBig(sha512(cat(sig.subarray(0, 32), publicKey, msg))));
+    return eq(edEncode(edMul(s, ED_G)), edEncode(edAdd(R, edMul(k, A))));
+  } catch (_) { return false; }
+}
 function isOnCurve(bytes) {
   const b = Uint8Array.from(bytes); b[31] &= 0x7f; const y = leToBig(b); if (y >= P) return false;
   const y2 = mod(y * y), u = mod(y2 - 1n), v = mod(ED_D * y2 + 1n), x2 = mod(u * inv(v));
@@ -868,7 +885,128 @@ async function dirGet(id) {
   return parseContact(j.meta);
 }
 /** Send a chat message or a cheque to a contact through the relay. */
-async function sendEnvelope(body, sk, contact, exp) { const e = clampRelayExp(exp); const packet = sealEnvelope(e ? { ...body, exp: e } : body, sk, contact); return { ...(await relayPost(contact.mbox, packet, e || undefined)), packet, exp: e || undefined }; }
+async function sendEnvelope(body, sk, contact, exp) { const e = clampRelayExp(exp); const packet = sealEnvelope(e ? { ...body, exp: e } : body, sk, contact); return { ...(await relayPostMulti(contact.mbox, packet, e || undefined)), packet, exp: e || undefined }; }
+
+// ── Open relay network: several independent ciphertext-only relays (home relay + signed registry + your own) ──
+// Senders post the same sealed packet to N relays (rendezvous-ranked per mailbox, home first for backward compatibility);
+// recipients poll every known relay (≤ 8), merge, and dedupe by the ciphertext hash. A relay that is down is skipped.
+const REGISTRY_PUB = '4b1a45462c38214d1e08528010948645fd1b9c0cd5804b00d64d807d6629ff6f';
+const REGISTRY_URLS = ['/relays.json', 'https://valknet-playground.valknet.workers.dev/relays.json'];
+const RELAY_POLL_MAX = 8, RELAY_TIMEOUT_MS = 6000;
+Object.assign(APP, { homeUrl: '', registry: [], custom: [], fanout: 3, receipts: true, health: {} });
+const normRelayUrl = (url) => { const u = new URL(String(url).trim()); if (!/^https?:$/.test(u.protocol)) throw new Error('relay URL must start with https://'); return u.origin; };
+const relayKey = (url) => (url || APP.homeUrl || 'home');
+const relayBase = (url) => (!url || url === APP.homeUrl ? '' : url);
+const relayOrigin = (url) => (relayBase(url) || APP.homeUrl);
+async function fetchT(url, init = {}, ms = RELAY_TIMEOUT_MS) {
+  const ac = typeof AbortController === 'function' ? new AbortController() : null, t = ac && setTimeout(() => ac.abort(), ms);
+  try { return await APP.fetch(url, ac ? { ...init, signal: ac.signal } : init); } finally { if (t) clearTimeout(t); }
+}
+async function relayJsonAt(url, path, init) {
+  const t0 = Date.now(), k = relayKey(url);
+  try {
+    const res = await fetchT(relayBase(url) + path, init); const j = await res.json().catch(() => ({}));
+    if (!res.ok && res.status >= 500) throw new Error(j.error || `relay HTTP ${res.status}`);
+    APP.health[k] = { ...(APP.health[k] || {}), ok: true, ms: Date.now() - t0, at: Date.now(), err: '' };
+    if (!res.ok) throw Object.assign(new Error(j.error || `relay HTTP ${res.status}`), { status: res.status });
+    return j;
+  } catch (e) { if (!e.status) APP.health[k] = { ...(APP.health[k] || {}), ok: false, at: Date.now(), err: String(e.message || e).slice(0, 80) }; throw e; }
+}
+/** All relays this client knows: home first, then registry, then custom (deduped). */
+function relayPool() {
+  const out = [''], seen = new Set([relayKey('')]);
+  for (const r of [...APP.registry, ...APP.custom]) { let u; try { u = normRelayUrl(r.url || r); } catch (_) { continue; } const k = relayKey(relayBase(u)); if (!seen.has(k)) { seen.add(k); out.push(relayBase(u)); } }
+  return out;
+}
+/** Rendezvous ranking: home first, others by SHA-256(mailbox ‖ relay). Deterministic, so every sender ranks a mailbox's relays the same way. */
+function pickRelays(mbox, pool = relayPool(), n = APP.fanout) {
+  const home = pool.includes('') ? [''] : [];
+  const rest = pool.filter((u) => u !== '').map((u) => [hexOf(sha256(enc8.encode(mbox + '|' + relayKey(u)))), u]).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map((x) => x[1]);
+  return [...home, ...rest].map((u, i) => ({ url: u, rank: i, primary: i < Math.max(1, n) }));
+}
+function relayPostAt(url, mbox, packet, exp) {
+  const e = clampRelayExp(exp);
+  if (e) return relayJsonAt(url, `/api/mbox/${mbox}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: packet, exp: e }) });
+  return relayJsonAt(url, `/api/mbox/${mbox}`, { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: packet });
+}
+/** Post one packet to N relays; on failure fall over to the next-ranked relay. Throws only if no relay accepted it. */
+async function relayPostMulti(mbox, packet, exp, n = APP.fanout) {
+  const ranked = pickRelays(mbox, relayPool(), n), want = Math.min(Math.max(1, n), ranked.length), delivered = [], failed = [];
+  let first = null, i = 0;
+  while (delivered.length < want && i < ranked.length) {
+    const batch = ranked.slice(i, i + (want - delivered.length)); i += batch.length;
+    const res = await Promise.allSettled(batch.map((r) => relayPostAt(r.url, mbox, packet, exp)));
+    res.forEach((r, j) => { if (r.status === 'fulfilled') { delivered.push(relayKey(batch[j].url)); first ||= r.value; } else failed.push({ relay: relayKey(batch[j].url), error: String(r.reason && r.reason.message || r.reason) }); });
+  }
+  if (!delivered.length) throw new Error('no relay accepted the message' + (failed[0] ? ': ' + failed[0].error : ''));
+  return { ...first, delivered, failed };
+}
+const packetHash = (data) => hexOf(sha256(enc8.encode(String(data))));
+/** Poll every known relay (≤ 8). Returns merged items (deduped by ciphertext hash, oldest first) and updated per-relay cursors. */
+async function relayFetchMulti(mbox, cursors = {}) {
+  const pool = relayPool().slice(0, RELAY_POLL_MAX), next = { ...cursors }, byHash = new Map(), errors = [];
+  await Promise.all(pool.map(async (url) => {
+    const k = relayKey(url);
+    try {
+      for (let guard = 0; guard < 10; guard++) {
+        const r = await relayJsonAt(url, `/api/mbox/${mbox}?after=${next[k] || 0}`);
+        if ((next[k] || 0) > (r.last || 0)) next[k] = 0; // relay was reset → start over (dedupe protects us)
+        for (const it of r.items || []) { const h = it.h || packetHash(it.data); const prev = byHash.get(h); const one = { ...it, h, relay: k, relays: prev ? [...prev.relays, { relay: k, seq: it.seq }] : [{ relay: k, seq: it.seq }] }; byHash.set(h, prev ? { ...prev, relays: one.relays } : one); next[k] = Math.max(next[k] || 0, it.seq); }
+        if ((r.items || []).length < 100) break;
+      }
+    } catch (e) { errors.push({ relay: k, error: String(e.message || e) }); }
+  }));
+  if (errors.length === pool.length) throw new Error('all relays unreachable');
+  return { items: [...byHash.values()].sort((a, b) => a.ts - b.ts), cursors: next, errors, polled: pool.map(relayKey) };
+}
+/** Per-epoch receipt key, derived from the identity secret (unlinkable to the wallet; one key per day). */
+function receiptKey(sk, epoch) { const e = new Uint8Array(4); new DataView(e.buffer).setUint32(0, epoch); return edKeypair(sha256(cat(enc8.encode('valknet/receipt/v1'), Uint8Array.from(sk), e))); }
+const EPOCH_MS = 24 * 3600 * 1000, epochOf = (t = Date.now()) => Math.floor(t / EPOCH_MS);
+const receiptMessage = (relay, epoch, h) => `valknet-receipt/v1|${relay}|${epoch}|${h}`;
+/** A signed delivery receipt: "relay R served me ciphertext h in epoch e". */
+function makeReceipt(sk, relay, mbox, seq, h, epoch = epochOf()) {
+  const kp = receiptKey(sk, epoch);
+  return { v: 1, relay, epoch, mbox, seq, h, pk: hexOf(kp.publicKey), sig: hexOf(kp.sign(enc8.encode(receiptMessage(relay, epoch, h)))) };
+}
+const verifyReceipt = (r) => !!r && /^[0-9a-f]{64}$/.test(r.pk || '') && /^[0-9a-f]{128}$/.test(r.sig || '') && edVerify(unhex(r.pk), enc8.encode(receiptMessage(r.relay, r.epoch, r.h)), unhex(r.sig));
+const unhex = (h) => Uint8Array.from(String(h).match(/../g) || [], (x) => parseInt(x, 16));
+/** Send receipts for items I opened, grouped by the relay(s) that served them. Best-effort; relays without receipts support are skipped. */
+async function sendReceipts(sk, mbox, items) {
+  if (!APP.receipts || !items.length) return { sent: 0 };
+  const by = new Map(), epoch = epochOf();
+  for (const it of items) for (const r of it.relays || [{ relay: it.relay, seq: it.seq }]) { const url = r.relay === relayKey('') ? '' : r.relay; if (!by.has(url)) by.set(url, []); by.get(url).push(makeReceipt(sk, relayOrigin(url), mbox, r.seq, it.h, epoch)); }
+  let sent = 0;
+  await Promise.all([...by].map(async ([url, list]) => { for (let i = 0; i < list.length; i += 100) { try { const j = await relayJsonAt(url, '/api/receipt', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ receipts: list.slice(i, i + 100) }) }); sent += j.accepted || 0; } catch (_) {} } }));
+  return { sent };
+}
+/** Signed relay registry: {v:1, payload:"<json>", sig, pub}. The payload lists relays; the signature must verify against REGISTRY_PUB. */
+function verifyRegistry(doc, pub = REGISTRY_PUB) {
+  if (!doc || typeof doc.payload !== 'string' || !/^[0-9a-f]{128}$/.test(doc.sig || '') || !/^[0-9a-f]{64}$/.test(pub || '')) throw new Error('registry: malformed');
+  if (!edVerify(unhex(pub), enc8.encode(doc.payload), unhex(doc.sig))) throw new Error('registry: bad signature');
+  const j = JSON.parse(doc.payload); if (j.network !== 'solana-devnet' || !Array.isArray(j.relays)) throw new Error('registry: wrong network');
+  return { ...j, relays: j.relays.filter((r) => { try { normRelayUrl(r.url); return true; } catch (_) { return false; } }).slice(0, 32) };
+}
+async function loadRegistry(urls = REGISTRY_URLS) {
+  let best = null;
+  for (const url of urls) { try { const res = await fetchT(url, {}, 5000); if (!res.ok) continue; const reg = verifyRegistry(await res.json()); if (!best || (reg.seq || 0) > (best.seq || 0)) best = reg; } catch (_) {} }
+  if (best) APP.registry = best.relays; return best;
+}
+/** Health check: /api/health + /api/info (latency, version, reward address). */
+async function relayCheck(url) {
+  const base = relayBase(url), k = relayKey(base), t0 = Date.now();
+  try {
+    const h = await relayJsonAt(base, '/api/health'); if (h.service !== 'valknet-relay') throw new Error('not a ValkNet relay');
+    let info = {}; try { info = await relayJsonAt(base, '/api/info'); } catch (_) {}
+    APP.health[k] = { ok: true, ms: Date.now() - t0, at: Date.now(), err: '', version: h.version || 'legacy', name: info.name || '', reward: info.reward || '', receipts: !!h.receipts };
+  } catch (e) { APP.health[k] = { ...(APP.health[k] || {}), ok: false, at: Date.now(), err: String(e.message || e).slice(0, 80) }; }
+  return APP.health[k];
+}
+/** Directory entries are public contact cards: publish to every relay, read from the first that has it. */
+async function dirPutAll(meta) { const r = await Promise.allSettled(relayPool().slice(0, RELAY_POLL_MAX).map((u) => relayJsonAt(u, '/api/dir', { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: meta }))); const ok = r.find((x) => x.status === 'fulfilled'); if (!ok) throw new Error('directory unreachable'); return ok.value; }
+async function dirGetAny(id) {
+  let last; for (const u of relayPool().slice(0, RELAY_POLL_MAX)) { try { const j = await relayJsonAt(u, `/api/dir/${id}`); if (contactIdOf(j.meta) !== id) throw new Error('directory entry does not match its id'); return parseContact(j.meta); } catch (e) { last = e; } }
+  throw last || new Error('not found');
+}
 
 /** Test VALK faucet (devnet): the relay co-signs a token transfer; the app rebuilds the exact message itself, so the user only ever signs
  *  "create my token account + receive VALK" (fee and ATA rent are paid by the user's devnet SOL). */
@@ -941,5 +1079,6 @@ if (typeof globalThis !== 'undefined') globalThis.VALK = {
   buildNote, parseNote, toBase, fromBase, b58enc, b58dec, isSolAddr, edKeypair, parseSolanaSecret, isOnCurve, findPDA, ataOf, IX, compileMessage, signTx, b64std,
   rpc, getBalances, confirmSig, sendIxs, airdrop, sendSol, sendValkPublic, stealthFundIxs, stealthSend, stealthOpenNote, stealthClaim, explorerTx, explorerAddr,
   requestFaucet, requestSponsored, sponsoredFaucetIxs, FAUCET_DRIP, FAUCET_MIN_SOL, parseLink, makeLink, parseScannedText, mailboxOf, contactIdOf, parseContact, myContact, sealEnvelope, openEnvelope, verifySender, relayPost, relayFetch, dirPut, dirGet, sendEnvelope,
-  clampRelayExp, purgeExpiredMsgs, CHAT_TTL, RELAY_MAX_TTL_MS, VALK_MINT, TOKEN22, DEVNET_RPC, GAS_LAMPORTS, META_PQ, PQ_MAGIC,
+  clampRelayExp, purgeExpiredMsgs, CHAT_TTL, RELAY_MAX_TTL_MS, edVerify, edDecode, REGISTRY_PUB, REGISTRY_URLS, normRelayUrl, relayKey, relayPool, pickRelays, relayPostAt, relayPostMulti, relayFetchMulti, packetHash,
+  receiptKey, makeReceipt, verifyReceipt, receiptMessage, epochOf, EPOCH_MS, sendReceipts, verifyRegistry, loadRegistry, relayCheck, dirPutAll, dirGetAny, unhex, VALK_MINT, TOKEN22, DEVNET_RPC, GAS_LAMPORTS, META_PQ, PQ_MAGIC,
 };

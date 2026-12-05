@@ -6,7 +6,7 @@
 
 ```
 cd /workspace/valknet
-npm test                      # 78 тестов (юнит + интеграционные), в т.ч. ML-KEM-768 ⇄ OpenSSL
+npm test                      # 103 теста (юнит + интеграционные), в т.ч. ML-KEM-768 ⇄ OpenSSL
 VALKNET_MLKEM=js npm test     # то же на чистом JS ML-KEM-768
 node bin/valknet.js demo      # 4 узла (Odin, Heimdall, Loki, Freya) + VALK + дашборд → http://localhost:7742
 ```
@@ -14,6 +14,8 @@ node bin/valknet.js demo      # 4 узла (Odin, Heimdall, Loki, Freya) + VALK 
 **Code:** https://github.com/ekzege-tech/valknet (formerly at Bitbucket).
 
 **Telegram:** https://t.me/valknet
+
+**🛰 Run a relay (open relay network, devnet):** anyone can run a ValkNet relay. Use `cd relay/cloudflare && npx wrangler deploy` (Cloudflare Workers) or `REWARD_ADDRESS=<solana addr> node relay/node/server.mjs` (Node/Docker). The app sends each message to 2–4 relays, merges and dedupes inbound messages, and falls over to another relay when one is down. Relays come from a signed registry (`/relays.json`); recipients sign delivery receipts, and `node tools/relay-tally.mjs` produces a devnet reward table (accounting only, no payouts). Guide: [`RUN_A_RELAY.md`](RUN_A_RELAY.md) · https://valknet-playground.valknet.workers.dev/run-a-relay
 
 **📄 Whitepaper & tokenomics (EN):** [`WHITEPAPER.md`](WHITEPAPER.md) · [`TOKENOMICS.md`](TOKENOMICS.md) — live: https://valknet-playground.valknet.workers.dev/whitepaper
 

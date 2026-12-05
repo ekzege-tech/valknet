@@ -1,0 +1,23 @@
+# ValkNet relay — Cloudflare Workers template.
+#   1. Edit the [vars] below (at least REWARD_ADDRESS).
+#   2. cd relay/cloudflare && npx wrangler deploy
+# Your relay is then live at https://<name>.<your-subdomain>.workers.dev
+name = "valknet-relay"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+[vars]
+RELAY_NAME = "My ValkNet relay"
+# Your Solana address that would receive devnet relay rewards (base58). Rewards are accounting only on devnet; no payouts yet.
+REWARD_ADDRESS = ""
+# Optional public contact (e.g. a Telegram handle or email) for the registry.
+OPERATOR_CONTACT = ""
+
+[[durable_objects.bindings]]
+name = "RELAY"
+class_name = "Relay"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Relay"]

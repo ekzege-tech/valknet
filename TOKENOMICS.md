@@ -12,6 +12,7 @@ Companion to the [ValkNet Whitepaper](WHITEPAPER.md). Canonical English version;
 | Fixed-supply Token-2022 mint on devnet (100,000,000 VALK, 9 decimals, mint authority **disabled**, freeze authority **none**) | **Live on devnet** | mint `8LBPjSjXZ4MCRb8XsroUPsJV4r9BMcbwez9CU65ELgPq` |
 | Test-VALK faucet (100 VALK per claim, fee-sponsored, rate-limited) | **Live on devnet** | the ValkNet app |
 | Stealth VALK transfers (one-time Solana addresses, Token-2022 `transferChecked`) | **Live on devnet** | `src/solana-stealth.js`, the app wallet |
+| Open relay network: self-hostable relays, signed registry, recipient-signed delivery receipts, epoch reward tally | **Devnet; accounting only, no payouts** | `relay/`, `tools/relay-tally.mjs`, [`RUN_A_RELAY.md`](RUN_A_RELAY.md) |
 | Relay fee vouchers (Chaum blind signatures), per-hop reward on proven delivery, expiry-burn, stake, slashing (−10 VALK), 1 VALK/hop | **Local prototype only** — a single-process simulated ledger; **not on-chain, no real tokens move** | `src/token.js`, 4-node demo |
 | On-chain relay registry, bonds, fee escrow and slashing program | **Planned** | roadmap phase 3 |
 | Decentralized blind-voucher issuance (no single issuer) | **Planned / research** | phase 3–4 |
@@ -53,6 +54,8 @@ Relay income has two parts:
 2. **Bootstrap rewards** from the Relay Rewards pool — a capped, declining subsidy paid by the protocol per *proven delivery* (not per uptime, not per stake) so that early operators are compensated before traffic exists.
 
 Rewards are paid for verified work. There is **no passive staking yield** for holders who do not run a relay.
+
+*Devnet status (5 December 2026):* proof of delivery is prototyped as recipient-signed **delivery receipts**, and `tools/relay-tally.mjs` splits a daily epoch budget (year-1 cap ÷ 365 ≈ 21,918 VALK) pro rata to valid receipts. It is **accounting only**: no VALK is distributed, and receipts are not yet sybil-resistant. See [`RUN_A_RELAY.md`](RUN_A_RELAY.md).
 
 ### 2.5 Anti-spam mailbox postage
 The relay mailbox currently accepts only well-formed ValkNet rune packets under a size cap, free of charge, and is rate-limited by the operator. Planned: a mailbox write requires a postage voucher; an unpaid free tier remains, rate-limited, so new users can try the app. Postage makes flooding someone's mailbox cost real value.

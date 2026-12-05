@@ -53,8 +53,42 @@ function fresh(skStr, solSecret) {
 function unlock() {
   const sk = V.secretFrom(S.sk); KP = V.parseSolanaSecret(S.sol); ID = { sk, pk: V.pubFromPriv(sk) };
   ME = V.myContact(sk); S.contacts ||= {}; S.msgs ||= {}; S.cheques ||= []; S.ttl ||= {}; S.cursor ||= 0; S.prog ||= {}; S.name ||= '';
+  S.relays ||= []; S.fanout ||= 3; S.seen ||= {}; if (S.receipts === undefined) S.receipts = true;
+  V.APP.homeUrl = location.origin; V.APP.custom = S.relays.slice(); V.APP.fanout = S.fanout; V.APP.receipts = !!S.receipts;
+  S.cursors ||= { [V.APP.homeUrl]: S.cursor || 0 };
   V.dirPut(ME.meta).then(() => { S.dirOk = true; save(); }).catch(() => {});
+  V.loadRegistry().catch(() => null).then(() => { V.dirPutAll(ME.meta).catch(() => {}); checkRelays(); });
 }
+// ── relays (open relay network) ──
+async function checkRelays() { await Promise.all(V.relayPool().map((u) => V.relayCheck(u))); renderRelays(); }
+function renderRelays() {
+  if (!$('relayList') || !V.APP.homeUrl) return;
+  const pool = V.relayPool(), reg = new Map(V.APP.registry.map((r) => { try { return [V.normRelayUrl(r.url), r]; } catch (_) { return ['', r]; } }));
+  const picks = new Set(V.pickRelays(ME ? ME.mbox : '', pool, V.APP.fanout).filter((r) => r.primary).map((r) => V.relayKey(r.url)));
+  let up = 0;
+  $('relayList').innerHTML = pool.map((u) => {
+    const k = V.relayKey(u), h = V.APP.health[k] || {}, r = reg.get(k) || {}, custom = S.relays.includes(k);
+    if (h.ok) up++;
+    const name = u === '' ? 'Home relay (this app)' : (h.name || r.name || new URL(k).host);
+    const st = h.ok === undefined ? 'checking' : h.ok ? `${h.ms} ms${h.version ? ' · ' + (h.version === 'legacy' ? 'legacy' : 'v' + esc(h.version)) : ''}` : 'unreachable';
+    return `<div class="rl"><span class="${h.ok === undefined ? 'dotwait' : h.ok ? 'dotok' : 'dotbad'}"></span><div><b>${esc(name)}</b>${picks.has(k) ? ' <span class="pill">sending</span>' : ''}${custom ? ' <span class="pill">yours</span>' : ''}<br><span class="mono" style="font-size:11px;color:var(--mut)">${esc(new URL(k).host)}</span></div><small>${st}</small>${custom ? `<button class="sm" data-rm="${esc(k)}" aria-label="Remove relay">✕</button>` : ''}</div>`;
+  }).join('');
+  $('relaySum').textContent = `${up} of ${pool.length} online`;
+  for (const b of $('relayList').querySelectorAll('[data-rm]')) b.onclick = () => { S.relays = S.relays.filter((x) => x !== b.dataset.rm); V.APP.custom = S.relays.slice(); save(); renderRelays(); toast('Relay removed'); };
+  $('fanoutSel').value = String(S.fanout); $('receiptChk').checked = !!S.receipts;
+}
+$('bRelayAdd').onclick = async () => {
+  let url; try { url = V.normRelayUrl($('relayUrl').value); } catch (e) { return set($('relayOut'), 'That doesn’t look like a relay address (it should start with https://).', 'err'); }
+  if (V.relayPool().some((u) => V.relayKey(u) === url)) return set($('relayOut'), 'That relay is already in your list.', 'mut');
+  set($('relayOut'), spin('Checking the relay…'), 'mut');
+  const h = await V.relayCheck(url);
+  if (!h.ok) return set($('relayOut'), 'Couldn’t reach a ValkNet relay there: ' + esc(h.err || 'no answer'), 'err');
+  S.relays.push(url); V.APP.custom = S.relays.slice(); save(); $('relayUrl').value = ''; renderRelays();
+  set($('relayOut'), `Added ${esc(new URL(url).host)} (${h.ms} ms). New messages also go through it.`, 'ok');
+};
+$('bRelayCheck').onclick = async () => { set($('relayOut'), spin('Checking relays…'), 'mut'); await V.loadRegistry().catch(() => null); await checkRelays(); set($('relayOut'), $('relaySum').textContent, 'mut'); };
+$('fanoutSel').onchange = () => { S.fanout = Number($('fanoutSel').value) || 3; V.APP.fanout = S.fanout; save(); renderRelays(); };
+$('receiptChk').onchange = () => { S.receipts = $('receiptChk').checked; V.APP.receipts = S.receipts; save(); };
 const mark = (k) => { if (S && !S.prog[k]) { S.prog[k] = Date.now(); save(); } };
 
 // ── navigation ──
@@ -173,7 +207,7 @@ async function resolveContact(input) {
   if (s.startsWith('valk-stealth-pq:')) return V.parseContact(s);
   const l = V.parseLink(s.includes('#') ? s.slice(s.indexOf('#')) : '#c=' + s.replace(/^.*[=\/]/, ''));
   const id = l ? l.id : (/^[0-9a-f]{32}$/.test(s) ? s : null);
-  if (id) { if (id === ME.id) return V.parseContact(ME.meta); if (S.contacts[id] && S.contacts[id].meta) return V.parseContact(S.contacts[id].meta); return V.dirGet(id); }
+  if (id) { if (id === ME.id) return V.parseContact(ME.meta); if (S.contacts[id] && S.contacts[id].meta) return V.parseContact(S.contacts[id].meta); return V.dirGetAny(id); }
   throw new Error('That doesn’t look like a ValkNet link. Ask your friend to share their invite link from the Chat tab.');
 }
 async function doSend(c, amt, memo, out) {
@@ -423,7 +457,7 @@ async function handleItem(it) {
   const f = /^[0-9a-f]{32}$/.test(o.body.f || '') ? o.body.f : null; let cid = f, unverified = false;
   const selfMsg = f === ME.id && V.eq(o.senderPub, ID.pk);
   if (selfMsg) { selfContact(); cid = ME.id; }
-  else if (f && !S.contacts[f]) { try { const c = await V.dirGet(f); if (V.verifySender(c, o.senderPub)) S.contacts[f] = { meta: c.meta, name: '', fp: c.fp, added: Date.now(), unread: 0 }; else unverified = true; } catch (_) { unverified = true; } }
+  else if (f && !S.contacts[f]) { try { const c = await V.dirGetAny(f); if (V.verifySender(c, o.senderPub)) S.contacts[f] = { meta: c.meta, name: '', fp: c.fp, added: Date.now(), unread: 0 }; else unverified = true; } catch (_) { unverified = true; } }
   else if (f && S.contacts[f].meta && !V.verifySender(V.parseContact(S.contacts[f].meta), o.senderPub)) unverified = true;
   if (!cid || unverified) { cid = 'anon-' + V.fingerprint(o.senderPub); if (!S.contacts[cid]) S.contacts[cid] = { meta: '', name: 'Unknown sender', fp: V.fingerprint(o.senderPub), added: Date.now(), unread: 0 }; unverified = true; }
   const ts = Number(o.body.ts) || it.ts;
@@ -440,19 +474,25 @@ async function pollOnce(manual) {
   if (!S) return; let n = 0;
   if (manual) $('scanState').innerHTML = spin('checking');
   try {
-    for (let guard = 0; guard < 10; guard++) {
-      const r = await V.relayFetch(ME.mbox, S.cursor);
-      for (const it of r.items) { if (await handleItem(it)) n++; S.cursor = Math.max(S.cursor, it.seq); }
-      save(); if (r.items.length < 100) break;
+    const r = await V.relayFetchMulti(ME.mbox, S.cursors), opened = [], now = Date.now();
+    for (const it of r.items) {
+      if (S.seen[it.h]) continue; // same packet already arrived via another relay
+      if (await handleItem(it)) { n++; opened.push(it); }
+      S.seen[it.h] = it.ts || now;
     }
-    $('pollState').textContent = 'online ✓'; $('scanState').textContent = n ? n + ' new' : 'up to date';
+    S.cursors = r.cursors; S.cursor = r.cursors[V.APP.homeUrl] || S.cursor;
+    for (const [h, t] of Object.entries(S.seen)) if (now - t > 15 * 86_400_000) delete S.seen[h];
+    const hs = Object.keys(S.seen); if (hs.length > 3000) for (const h of hs.sort((a, b) => S.seen[a] - S.seen[b]).slice(0, hs.length - 3000)) delete S.seen[h];
+    save(); if (opened.length) V.sendReceipts(ID.sk, ME.mbox, opened).catch(() => {});
+    if (r.errors.length) renderRelays();
+    $('pollState').textContent = r.errors.length ? `online ✓ (${r.polled.length - r.errors.length}/${r.polled.length} relays)` : 'online ✓'; $('scanState').textContent = n ? n + ' new' : 'up to date';
     sweepAll(); if (n) { const v = document.querySelector('.view.on'); if (v && v.id === 'v-chat') renderChat(); else $('dotChat').style.display = 'block'; if (v && v.id === 'v-private') renderCheques(); renderChecklist(); } else if (document.querySelector('.view.on') && document.querySelector('.view.on').id === 'v-chat' && room) renderRoom();
   } catch (e) { $('pollState').textContent = 'offline'; $('scanState').textContent = 'offline'; }
 }
 function startPoll() { clearInterval(pollT); pollOnce(); pollT = setInterval(() => { if (!document.hidden) pollOnce(); }, 5000); }
 
 // ── backup / keys ──
-function renderKeys() { $('kAddr').textContent = KP.address; $('kVid').textContent = V.addrOf(ID.pk); $('kSk').textContent = S.sk; $('kSol').textContent = S.sol; $('dotKeys').style.display = 'none'; }
+function renderKeys() { renderRelays(); $('kAddr').textContent = KP.address; $('kVid').textContent = V.addrOf(ID.pk); $('kSk').textContent = S.sk; $('kSol').textContent = S.sol; $('dotKeys').style.display = 'none'; }
 $('bReveal').onclick = () => { const s = $('secrets'); s.style.display = s.style.display === 'none' ? '' : 'none'; };
 $('bBackup').onclick = () => {
   const b = JSON.stringify({ app: 'valknet', network: 'devnet', v: 1, sk: S.sk, sol: S.sol, name: S.name, prog: S.prog, contacts: S.contacts, cheques: S.cheques, msgs: S.msgs, exported: new Date().toISOString() }, null, 1);

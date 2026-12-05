@@ -11,6 +11,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rd = (p, enc = 'utf8') => fs.readFileSync(path.join(root, p), enc);
 const put = (s, marker, value) => { if (!s.includes(marker)) throw new Error('marker ' + marker); return s.split(marker).join(value); };
 
+/** relay/relay-core.mjs without `export` keywords, for inlining into the single-file app Worker. */
+export function relayCoreInline() { return rd('relay/relay-core.mjs').replace(/^export /gm, ''); }
 export function buildCore() { return inlineMlkem(rd('app/core.js')); }
 export function buildHtml(core = buildCore()) {
   let h = rd('app/index.html');
@@ -31,11 +33,12 @@ export function buildAll() {
     '/icon-512.png': { type: 'image/png', b64: true, body: rd('app/icons/icon-512.png', 'base64'), cache: 'public, max-age=86400' },
     '/icon-maskable-512.png': { type: 'image/png', b64: true, body: rd('app/icons/icon-maskable-512.png', 'base64'), cache: 'public, max-age=86400' },
     '/apple-touch-icon.png': { type: 'image/png', b64: true, body: rd('app/icons/apple-touch-icon.png', 'base64'), cache: 'public, max-age=86400' },
+    '/relays.json': { type: 'application/json', body: fs.existsSync(path.join(root, 'playground/relays.json')) ? rd('playground/relays.json') : '{}', cache: 'public, max-age=300' },
     '/fonts/runic.woff2': { type: 'font/woff2', b64: true, body: rd('public/fonts/NotoSansRunic-Regular.woff2', 'base64'), cache: 'public, max-age=604800' },
   };
   const version = createHash('sha256').update(JSON.stringify(files)).digest('hex').slice(0, 12);
   files['/sw.js'] = { type: 'text/javascript; charset=utf-8', body: put(rd('app/sw.js'), '__VERSION__', version), cache: 'no-cache' };
-  const worker = put(put(rd('app/worker.js'), '/*__ASSETS__*/ {}', JSON.stringify(files)), '/*__CORE__*/', core);
+  const worker = put(put(put(rd('app/worker.js'), '/*__ASSETS__*/ {}', JSON.stringify(files)), '/*__CORE__*/', core), '/*__RELAYCORE__*/', relayCoreInline());
   return { core, html, worker, version, files };
 }
 

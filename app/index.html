@@ -126,6 +126,12 @@ details.fold>*:not(summary){margin-left:15px;margin-right:15px}details.fold>*:la
 details.adv{margin-top:12px}details.adv>summary{cursor:pointer;color:var(--mut);font-size:13px}
 .q{display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;border:1px solid var(--line2);color:var(--gold);font:600 11px/1 "Segoe UI",system-ui,sans-serif;cursor:pointer;margin-left:5px;vertical-align:1px;background:#160f08;text-transform:none;letter-spacing:0}
 .q i{display:none}
+.relays{display:grid;gap:6px;margin:8px 0}
+.relays .rl{display:flex;align-items:center;gap:8px;padding:7px 10px;border:1px solid #2a2016;border-radius:8px;background:#120d0a;font-size:13px}
+.relays .rl b{font-weight:600}.relays .rl small{color:var(--mut);margin-left:auto;white-space:nowrap}
+.relays .dotok,.relays .dotbad,.relays .dotwait{width:9px;height:9px;border-radius:50%;flex:none}.relays .dotok{background:#5fd38a;box-shadow:0 0 8px #5fd38a88}.relays .dotbad{background:#e0605a}.relays .dotwait{background:#776a55}
+.relays .rl button{padding:2px 8px;font-size:11px}
+label.chk{display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0}label.chk input{width:auto}
 #tip{position:fixed;z-index:20;max-width:min(300px,86vw);background:#1f170c;border:1px solid var(--gold);padding:10px 12px;border-radius:8px;font-size:13px;line-height:1.45;display:none;box-shadow:0 8px 30px #000a;color:var(--txt)}
 .bar{height:6px;background:#0b090d;border:1px solid var(--line);border-radius:99px;overflow:hidden;margin-bottom:8px}
 .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#a87a26,#f0c96e);transition:width .5s}
@@ -316,6 +322,17 @@ ol.check li.next .t b{color:var(--gold2)}
     </div>
     <div class="note">Keys are stored unencrypted in this browser. Anyone with access to this device profile can use them. Practice network only — don’t import a wallet that holds real money.</div>
   </div>
+  <div class="card" id="relayCard"><h2><span class="r">ᚱ</span> Relays <span class="x" id="relaySum">checking…</span></h2>
+    <p class="mut">Messages travel through several relays at once, so one relay going down doesn’t stop your chat. Relays only store scrambled messages and can’t read them. <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>Each message is copied to several relays from the signed ValkNet relay list. Your app checks all of them and removes duplicates. Anyone can run a relay — see “Run a relay” on the website.</i></span></p>
+    <div id="relayList" class="relays"></div>
+    <label for="fanoutSel">Send each message to <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>More relays means more redundancy. If one is down, the app automatically tries the next one.</i></span></label>
+    <select id="fanoutSel"><option value="2">2 relays</option><option value="3" selected>3 relays (recommended)</option><option value="4">4 relays</option></select>
+    <label for="relayUrl">Add your own relay <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>Paste the address of a ValkNet relay you or a friend runs, like https://my-relay.example.workers.dev. Your friends only receive through it if they add it too.</i></span></label>
+    <div class="row"><input id="relayUrl" placeholder="https://my-relay.example.workers.dev" autocomplete="off" spellcheck="false"><button class="sm" id="bRelayAdd">Add relay</button><button class="sm" id="bRelayCheck">Check now</button></div>
+    <label class="chk"><input type="checkbox" id="receiptChk" checked> Send delivery receipts <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>After a message arrives, your app signs a small receipt saying which relay delivered it. Receipts count toward future relay rewards (practice network: no real payouts). They use a daily throwaway key, not your wallet, and contain no message content.</i></span></label>
+    <div class="out" id="relayOut"></div>
+    <p class="mut"><a href="https://valknet-playground.valknet.workers.dev/run-a-relay" target="_blank" rel="noopener">Run a relay ↗</a></p>
+  </div>
   <div class="card"><h2><span class="r">ᛗ</span> Your addresses</h2>
     <label>Wallet address</label><div class="box mono" id="kAddr"></div>
     <label>ValkNet identity</label><div class="box rn" id="kVid"></div>
@@ -326,7 +343,7 @@ ol.check li.next .t b{color:var(--gold2)}
     <p class="mut" id="installHint">iPhone: Share → “Add to Home Screen”. Android / desktop Chrome: menu → “Install app”.</p>
     <ul class="mut" style="padding-left:18px">
       <li>Messages are sealed with <span class="notranslate" translate="no">X25519 + ML-KEM-768</span> (post-quantum) and padded so length reveals nothing.</li>
-      <li>A small server holds only scrambled messages for up to 14 days, or less if you turn on disappearing messages in a chat. It sees timing and your IP address, never content. Multi-hop onion routing is not in the app yet.</li>
+      <li>Several independent relays hold only scrambled messages for up to 14 days, or less if you turn on disappearing messages in a chat. Each message is copied to 2–4 relays; a relay sees timing and your IP address, never content. Multi-hop onion routing is not in the app yet.</li>
       <li>Private payments use one-time addresses on <span class="notranslate" translate="no">Solana</span> devnet. The sender’s transfer and the amount are still public on the blockchain. Hiding amounts (Confidential Balances) is not in the app yet.</li>
       <li>You can share a receive address or payment link as a QR, and scan a QR (or paste the link) to pay or add a friend.</li>
       <li>Alpha software, not independently audited.</li>

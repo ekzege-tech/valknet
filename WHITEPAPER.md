@@ -5,7 +5,7 @@
 Version 0.1.1 · 5 December 2026 · Draft for public review · Author: Nikolay (nikynik6), an individual independent developer
 Code: <https://github.com/ekzege-tech/valknet> · Site: <https://valknet-playground.valknet.workers.dev/> · App (devnet alpha): <https://valknet-app.valknet.workers.dev/> · Telegram: <https://t.me/valknet>
 
-> **Status in one paragraph.** ValkNet is a working **research prototype and devnet alpha**. The cryptography, the 4-hop onion demo, the stealth-payment flow and a chat + wallet web app run today on Solana **devnet**, with worthless test tokens. It is **unaudited**. The only relay the app uses today is **a single Cloudflare Worker run by the author**, which is a centralization and trust point we describe plainly below. There is no mainnet token, no sale, no price and no listing. Everything in the "Planned" column is a plan, not a delivered product.
+> **Status in one paragraph.** ValkNet is a working **research prototype and devnet alpha**. The cryptography, the 4-hop onion demo, the stealth-payment flow and a chat + wallet web app run today on Solana **devnet**, with worthless test tokens. It is **unaudited**. The app now uses an **open relay network**: each message goes to several relays and anyone can run one. Today, however, both listed relays are **run by the author**, and the registry is signed by one maintainer key. That is still a centralization and trust point, and we describe it plainly below. There is no mainnet token, no sale, no price and no listing. Everything in the "Planned" column is a plan, not a delivered product.
 
 ---
 
@@ -24,7 +24,8 @@ What is real today, in order of maturity:
 |---|---|
 | Hybrid X25519 + ML-KEM-768 packets, 4-layer PQ onion, sealed sender, fixed-size padding | **Implemented, tested** (91 automated tests; ML-KEM-768 pure-JS implementation cross-checked byte-for-byte against OpenSSL) |
 | Stealth VALK / SOL / Token-2022 transfers with PQ-protected cheques | **Implemented, proven on devnet** (funding and claim transactions on the public explorer) |
-| Chat + wallet PWA over a ciphertext-only relay | **Devnet alpha**, live |
+| Chat + wallet PWA over ciphertext-only relays (multi-relay fan-out, failover) | **Devnet alpha**, live |
+| Self-hostable relay (Cloudflare Worker template, Node/Docker), signed relay registry, delivery receipts + epoch tally | **Devnet**, live (2 relays, both run by the author; no payouts) |
 | VALK on devnet, fixed supply, authorities revoked, faucet | **Live (test tokens)** |
 | Voucher payments, relay stake, slashing | **Local simulation only** (not on-chain) |
 | Decentralized relay network, audit, bug bounty, mainnet | **Planned, gated** |
@@ -102,6 +103,8 @@ Based on the dual-key stealth address idea, adapted to Solana and Token-2022:
 ### 4.6 The app (devnet alpha)
 A PWA you install from the web: it creates a vault in your browser, shows a Solana wallet, sends and receives PQ-encrypted chat, and sends and claims stealth payments. A **test-VALK faucet** gives new users 100 test VALK; it is rate-limited and fee-sponsored so a brand-new user needs no SOL. You can share a receive address or a pay-by-link as a **QR code**, and **scan or paste** a QR (or the link text) to pay or add a friend. Chats have an optional **disappearing-messages** timer (off / 1 hour / 24 hours / 7 days): expired messages are deleted on the device and dropped by the relay; without a timer the relay still keeps ciphertext at most 14 days. The relay stores **ciphertext only** in per-mailbox Durable Objects and accepts only well-formed rune packets.
 
+**Open relay network (devnet).** The app sends each sealed packet to *N* relays (default 3, settable 2–4). It ranks them per recipient mailbox: the home relay first, for backward compatibility with older clients, then the others by rendezvous hashing `SHA-256(mailbox ‖ relay)`. If a relay fails, it falls over to the next. It polls every known relay (up to 8), merges the results and removes duplicates by ciphertext hash. Relays come from a **signed registry** (`/relays.json`, Ed25519, key built into the app) plus any custom relay URL the user adds; the app shows each relay's health. Anyone can run a relay with the Cloudflare Worker template (`npx wrangler deploy`) or the dependency-free Node/Docker server. Each relay sets its operator's Solana reward address. Recipients sign per-relay **delivery receipts** with a daily key derived from their ValkNet secret, not their wallet. A public tally script turns the receipts into a devnet reward table (§6, RUN_A_RELAY.md); **no tokens are paid**. Today both listed relays (`valknet-app` and `valknet-relay-2`) run on the author's Cloudflare account. They are separate deployments with separate storage, but not yet separate operators.
+
 **Confidential amounts are not in the app yet.** Solana Token-2022 Confidential Balances (which encrypt amounts and balances, not addresses) are enabled on Solana devnet and mainnet — the ZK ElGamal Proof program `ZkE1Gama1Proof11111111111111111111111111111` is a native program on both. Generating the equality, validity and range proofs needs a large client library. Because keys must not leave the device, the app will not generate those proofs on the server. The current VALK mint cannot add the extension (it has to be set at mint creation). Until a future mint and in-app proofs exist, stealth payments still hide only the recipient link; amounts stay visible on the explorer.
 
 ## 5. Threat model
@@ -111,7 +114,7 @@ A PWA you install from the web: it creates a vault in your browser, shows a Sola
 | Passive eavesdropper on one link | Fixed-size encrypted packets | Cannot read; learns that *someone* talks to the relay |
 | Harvest-now-decrypt-later (quantum) | Recorded packets | Cannot decrypt: needs both X25519 and ML-KEM-768 |
 | A single malicious relay | Ciphertext, next hop, timing | Cannot read; can drop or delay; tampering is detected and attributable in the prototype |
-| Relay operator for the **only** relay (today) | All ciphertext and connection metadata for that relay | Sees mailbox IDs, timing and IP/connection metadata of its users; cannot read content. **This is the largest trust gap today** |
+| A relay operator (today: the author runs both listed relays) | Ciphertext and connection metadata for every mailbox polled through that relay | Sees mailbox IDs, timing and IP/connection metadata; cannot read content. Multi-relay delivery removes a single point of *failure*, but while one operator runs every relay it is still a single point of *metadata*. **This is the largest trust gap today** |
 | Chain analyst | Every Solana transfer | Sees payments; cannot link a one-time address to the recipient without the scan key |
 | Malicious sender in a payment | Knows the one-time key | Can race the recipient to the funds |
 | Global passive observer | Entry and exit timing | Can correlate by traffic analysis (not defeated, as with any low-latency onion network) |
@@ -140,7 +143,7 @@ Full detail in [TOKENOMICS.md](TOKENOMICS.md). Short version:
 ## 7. Current limitations (read before trusting anything)
 
 1. **Unaudited.** No third-party review of the cryptography, the app or any code has happened. Do not protect anything of real value with it.
-2. **One relay, one operator.** The only relay in use is a single Cloudflare Worker run by the author. It sees ciphertext and connection metadata. Until independent operators exist, ValkNet is **a client-side encrypted mailbox with an onion demo, not a decentralized anonymity network.**
+2. **Many relays, one operator (so far).** The app sends through several relays, and anyone can run one, but both listed relays are run by the author, and the registry is signed by one maintainer key. Delivery receipts can be inflated by anyone who creates mailboxes (no sybil resistance yet), and no reward is paid. Until independent operators run relays, ValkNet is **a client-side encrypted mailbox with an onion demo, not a decentralized anonymity network.**
 3. **Solana L1 signatures are classical** (Ed25519) and transfers are public. The post-quantum protection covers messages and stealth cheques, **not** the on-chain signature. A quantum attacker could forge a signature for an address whose public key is exposed; one-time addresses limit but do not remove this.
 4. **Sender can race the recipient** on a stealth payment (§4.4).
 5. **Web app delivery trust.** Users trust the origin that serves the PWA each time (until verified builds ship).
@@ -167,7 +170,7 @@ ValkNet is not a replacement for Monero, and it is not "more private" as a curre
 This is the more important column if the question is "which is better private money *today*?"
 
 * **On-chain privacy by default.** Every Monero transaction uses stealth addresses, ring signatures and RingCT, so the recipient, the signer (among a ring of possible signers) and the amount are hidden on the ledger. ValkNet stealth addresses hide only the *link between a one-time address and the recipient's identity*. The sender's wallet, the amount and the mint remain visible on Solana. That is a smaller privacy guarantee, and we state it as such.
-* **A decentralized, battle-tested network.** Monero has run since 2014, with many protocol reviews and a global peer-to-peer network. ValkNet's live app uses a **single Cloudflare Worker** as its relay, the code is **unaudited**, and it runs on **Solana devnet** with test tokens. It is not a production currency.
+* **A decentralized, battle-tested network.** Monero has run since 2014, with many protocol reviews and a global peer-to-peer network. ValkNet's live app uses **two relays, both run by the author** (the network is open to other operators but has none yet), the code is **unaudited**, and it runs on **Solana devnet** with test tokens. It is not a production currency.
 
 ### Looking ahead
 
@@ -201,7 +204,7 @@ The order matters: trust first, token last.
 | **0 · Research prototype** | PQ hybrid crypto, PQ onion, stealth flow, 4-node demo, tests, browser playground | **Done** |
 | **1 · Devnet app (alpha)** | Chat + wallet PWA, ciphertext-only relay, test faucet, onboarding, invite links, pay-by-link | **Live (alpha)** |
 | **2 · Transparency and review** | Public code mirror(s), this whitepaper and tokenomics, public bug bounty paid from the community pool, third-party code review | In progress |
-| **3 · Decentralized relay network** | Relay operator software anyone can run; on-chain relay registry, bond and fee escrow program; signed per-link forwarding receipts; decentralized voucher issuance | Planned |
+| **3 · Decentralized relay network** | **Done on devnet:** relay software anyone can run (Cloudflare Worker template, Node/Docker), signed relay registry with health checks, multi-relay fan-out/failover in the app, recipient-signed delivery receipts and an epoch tally script. **Planned:** independent operators, on-chain relay registry, bond and fee escrow program, sybil-resistant receipts tied to postage, per-link forwarding receipts, decentralized voucher issuance, actual reward payouts | In progress |
 | **4 · Hardening** | Independent security audit of crypto and programs; cover traffic and mixing delays; verified/reproducible app builds; trustless fault proofs for slashing | Planned |
 | **5 · Chat and wallet products** | Polished native or installable chat app and wallet on ValkNet; contact discovery without phone numbers; group chats; recurring and invoice payments | Planned |
 | **6 · Confidential amounts** | Solana Token-2022 Confidential Balances (live on Solana mainnet since 17 June 2026; addresses remain public). Must be enabled at mint creation, so it waits for a future VALK mint, not the current devnet mint. | Planned |
@@ -234,7 +237,7 @@ ValkNet is built by one independent developer, **Nikolay (nikynik6)**, as an ind
 * *Software risk.* Unaudited code can contain fatal bugs: loss of funds, loss of privacy, loss of messages.
 * *Cryptographic risk.* ML-KEM-768 and the protocol are new; a break or an implementation flaw could expose traffic.
 * *Operational risk.* The relay or the faucet can go down, change or disappear. Mailbox messages are kept for at most 14 days (and at most 200 per mailbox).
-* *Privacy risk.* Misuse (claiming to a main wallet, reusing addresses, sharing identifiers in chat) deanonymizes users. Metadata may leak through the single relay.
+* *Privacy risk.* Misuse (claiming to a main wallet, reusing addresses, sharing identifiers in chat) deanonymizes users. Metadata may leak through relays, all of which are run by the author today.
 * *Chain risk.* Solana outages, upgrades, or the classical Ed25519 signature scheme being broken by quantum computers.
 * *Token risk (if a token ever exists).* Total loss of value is possible; markets may be illiquid, volatile or manipulated; no market maker or listing is promised.
 * *Key loss.* There are no accounts and no recovery. Lose the seed, lose the funds and identity.
@@ -251,6 +254,7 @@ ValkNet is built by one independent developer, **Nikolay (nikynik6)**, as an ind
 
 * Repository: <https://github.com/ekzege-tech/valknet>
 * Official Telegram channel: <https://t.me/valknet>
+* Run a relay (operator guide): <https://valknet-playground.valknet.workers.dev/run-a-relay> · signed relay registry: <https://valknet-playground.valknet.workers.dev/relays.json> · second relay: <https://valknet-relay-2.valknet.workers.dev/>
 * VALK devnet mint (Token-2022): `8LBPjSjXZ4MCRb8XsroUPsJV4r9BMcbwez9CU65ELgPq` · supply 100,000,000 · 9 decimals · mint authority: none · freeze authority: none (verifiable on any devnet explorer; test token only)
 * Playground (runs in the browser, no server): <https://valknet-playground.valknet.workers.dev/>
 * App (devnet alpha): <https://valknet-app.valknet.workers.dev/>
