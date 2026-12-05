@@ -251,7 +251,7 @@ async function doSend(c, amt, memo, out) {
   let delivered = false;
   try { await V.sendEnvelope({ k: 'cheque', note: r.note, f: ME.id, ts: Date.now() }, ID.sk, c); delivered = true; } catch (_) {}
   const self = c.id === ME.id;
-  if (!self) { if (!S.contacts[c.id]) S.contacts[c.id] = { meta: c.meta, name: '', fp: c.fp, added: Date.now() }; pushMsg(c.id, { dir: 'out', k: 'cheque', text: `You sent ${fmt(amt)} VALK privately`, sig: r.signature, ts: Date.now() }); }
+  if (!self) { upsertContact(c); pushMsg(c.id, { dir: 'out', k: 'cheque', text: `You sent ${fmt(amt)} VALK privately`, sig: r.signature, ts: Date.now() }); }
   mark('pay');
   set(out, `✔ Sent ${fmt(amt)} VALK privately. ${txLink(r.signature)}<br>` + (self ? 'It will appear in your <b>Inbox</b> in a few seconds — tap Claim there.' : delivered ? 'Your friend was notified with an encrypted note.' : '<span class="bad">We couldn’t reach the message server. Copy this note and send it to them yourself:</span>') +
     (delivered ? '' : `<div class="box mono" style="margin-top:6px">${esc(r.note)}</div>`), 'ok');
@@ -359,10 +359,10 @@ function sweepAll() { Object.keys(S.msgs || {}).forEach((id) => sweepChat(id)); 
 function renderChat() {
   if (room) return renderRoom();
   $('chatHome').style.display = ''; $('chatRoom').style.display = 'none';
-  const link = inviteLink(); $('myLink').textContent = link; $('myFp').textContent = ME.fp; $('myQr').innerHTML = qrSvg(link); $('myName').value = S.name || '';
+  const link = inviteLink(); $('myLink').textContent = link; $('myFp').textContent = V.selfRuneFingerprint(ME.route); $('myQr').innerHTML = qrSvg(link); $('myName').value = S.name || '';
   const L = $('convList'), ids = Object.keys(S.contacts).sort((a, b) => lastTs(b) - lastTs(a));
   L.innerHTML = ids.length ? ids.map((id) => { const c = S.contacts[id], last = (S.msgs[id] || []).slice(-1)[0], me = id === ME.id;
-    return `<div class="it" data-room="${id}"><div class="av notranslate" translate="no">${esc((c.name || c.fp).slice(0, 1).toUpperCase())}</div><div class="nm"><b>${esc(c.name || 'Friend')} <span class="rn" style="font-size:12px">${me ? '' : esc(c.fp)}</span>${c.unread ? ' <span class="pill">' + c.unread + ' new</span>' : ''}</b><small>${last ? esc((last.dir === 'out' ? 'You: ' : '') + last.text) : 'No messages yet'}</small></div></div>`; }).join('') +
+    return `<div class="it" data-room="${id}"><div class="av notranslate" translate="no">${esc((c.name || c.fp).slice(0, 1).toUpperCase())}</div><div class="nm"><b>${esc(c.name || 'Friend')} ${c.verified && !me ? '<span class="pill">verified</span>' : ''}${c.unread ? ' <span class="pill">' + c.unread + ' new</span>' : ''}</b><small>${last ? esc((last.dir === 'out' ? 'You: ' : '') + last.text) : 'No messages yet'}</small></div></div>`; }).join('') +
     (S.contacts[ME.id] ? '' : '<div class="empty" style="padding:6px"><button class="sm ghost" id="chatSelf">Try it: message myself</button></div>')
     : '<div class="empty"><b>No chats yet</b>Share your invite link above — or message yourself to see how it works.<div class="row"><button class="sm" id="chatSelf">Message myself</button></div></div>';
   L.querySelectorAll('[data-room]').forEach((e) => e.onclick = () => { room = e.dataset.room; renderRoom(); });
@@ -374,7 +374,17 @@ function renderRoom() {
   const c = S.contacts[room]; if (!c) { room = null; return renderChat(); }
   c.unread = 0; const ms = sweepChat(room); save();
   $('chatHome').style.display = 'none'; $('chatRoom').style.display = '';
-  $('roomName').textContent = c.name || 'Friend'; $('roomFp').textContent = room === ME.id ? '' : c.fp;
+  $('roomName').textContent = c.name || 'Friend';
+  const selfChat = room === ME.id;
+  let pair = '';
+  try { if (c.meta) pair = V.runeFingerprint(ME.route, V.parseContact(c.meta).route); } catch (_) {}
+  $('roomFp').textContent = pair ? V.parseRuneFp(pair).slice(0, 5) : '';
+  $('roomRunes').textContent = pair;
+  const lab = $('roomVerifiedLab'); if (lab) lab.style.display = c.verified && !selfChat ? '' : 'none';
+  const vb = $('bVerifyContact'); if (vb) { vb.style.display = selfChat || !pair ? 'none' : ''; vb.textContent = c.verified ? 'Remove verification' : 'Mark as verified'; }
+  const note = $('roomSafeNote');
+  if (note && selfChat) note.innerHTML = 'This is a chat with yourself — these runes are just for practice. With a friend, compare the pair in person or by another channel.<br><span class="notranslate" translate="no">Это чат с собой, руны здесь для тренировки. С другом сверяйте парный код лично или по другому каналу.</span>';
+  else if (note) note.innerHTML = '<b>Compare these runes with your contact in person or by another channel. If they match, nobody is in the middle.</b><br><span class="notranslate" translate="no">Сверьте эти руны с контактом лично или по другому каналу. Если они совпадают, посередине никого нет.</span>';
   const sel = $('ttlSel'); if (sel && document.activeElement !== sel) sel.value = String(chatTtl(room));
   const conv = $('conv');
   conv.innerHTML = ms.length ? ms.map((m) => {
@@ -387,6 +397,13 @@ function renderRoom() {
 }
 $('ttlSel').onchange = () => { if (!room) return; S.ttl ||= {}; S.ttl[room] = Number($('ttlSel').value) || 0; sweepChat(room); save(); renderRoom(); toast(S.ttl[room] ? 'New messages in this chat will disappear after the timer' : 'Disappearing messages off'); }
 $('bBack').onclick = () => { room = null; renderChat(); };
+$('bCopyRunes').onclick = () => { const t = $('roomRunes').textContent; if (t) copy(t); };
+$('bVerifyContact').onclick = () => {
+  if (!room || room === ME.id || !S.contacts[room]) return;
+  const c = S.contacts[room]; c.verified = c.verified ? 0 : Date.now(); save(); renderRoom();
+  toast(c.verified ? 'Contact marked as verified' : 'Verification removed');
+};
+
 $('bMsg').onclick = sendMsg; $('msgIn').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMsg(); } };
 async function sendMsg() {
   const t = $('msgIn').value.trim(); if (!t || !room) return; const c = S.contacts[room];
@@ -404,10 +421,14 @@ $('bMyCopy').onclick = () => copy(inviteLink());
 $('bMyFull').onclick = () => copy(ME.meta);
 $('bMyShare').onclick = () => share('Message me or pay me privately on ValkNet (practice network)', inviteLink());
 $('myName').oninput = (e) => { S.name = e.target.value.replace(/[<>]/g, '').slice(0, 24); save(); const l = inviteLink(); $('myLink').textContent = l; $('myQr').innerHTML = qrSvg(l); };
+function upsertContact(c, name) {
+  const ex = S.contacts[c.id] || {};
+  S.contacts[c.id] = { meta: c.meta, name: name || ex.name || '', fp: c.fp, added: ex.added || Date.now(), unread: ex.unread || 0, verified: ex.meta === c.meta ? ex.verified : 0 };
+  save(); return c;
+}
 async function addContact(input, name) {
   const c = await resolveContact(input); if (c.id === ME.id) throw new Error('That’s your own link');
-  const ex = S.contacts[c.id]; S.contacts[c.id] = { meta: c.meta, name: name || (ex && ex.name) || '', fp: c.fp, added: (ex && ex.added) || Date.now(), unread: (ex && ex.unread) || 0 }; save();
-  return c;
+  return upsertContact(c, name);
 }
 $('bAdd').onclick = async () => {
   try { const l = V.parseLink($('addIn').value.includes('#') ? $('addIn').value.slice($('addIn').value.indexOf('#')) : ''); const c = await addContact($('addIn').value, $('addName').value.trim() || (l && l.name)); $('addIn').value = ''; $('addName').value = ''; set($('addOut'), '✔ Added. Tap their name below to start chatting.', 'ok'); renderChat(); }
@@ -495,7 +516,7 @@ async function handleItem(it) {
   const f = /^[0-9a-f]{32}$/.test(o.body.f || '') ? o.body.f : null; let cid = f, unverified = false;
   const selfMsg = f === ME.id && V.eq(o.senderPub, ID.pk);
   if (selfMsg) { selfContact(); cid = ME.id; }
-  else if (f && !S.contacts[f]) { try { const c = await V.dirGetAny(f); if (V.verifySender(c, o.senderPub)) S.contacts[f] = { meta: c.meta, name: '', fp: c.fp, added: Date.now(), unread: 0 }; else unverified = true; } catch (_) { unverified = true; } }
+  else if (f && !S.contacts[f]) { try { const c = await V.dirGetAny(f); if (V.verifySender(c, o.senderPub)) upsertContact(c); else unverified = true; } catch (_) { unverified = true; } }
   else if (f && S.contacts[f].meta && !V.verifySender(V.parseContact(S.contacts[f].meta), o.senderPub)) unverified = true;
   if (!cid || unverified) { cid = 'anon-' + V.fingerprint(o.senderPub); if (!S.contacts[cid]) S.contacts[cid] = { meta: '', name: 'Unknown sender', fp: V.fingerprint(o.senderPub), added: Date.now(), unread: 0 }; unverified = true; }
   const ts = Number(o.body.ts) || it.ts;
@@ -530,7 +551,7 @@ async function pollOnce(manual) {
 function startPoll() { clearInterval(pollT); pollOnce(); pollT = setInterval(() => { if (!document.hidden) pollOnce(); }, 5000); }
 
 // ── backup / keys ──
-function renderKeys() { renderRelays(); $('kAddr').textContent = KP.address; $('kVid').textContent = V.addrOf(ID.pk); $('kSk').textContent = S.sk; $('kSol').textContent = S.sol; $('dotKeys').style.display = 'none'; }
+function renderKeys() { renderRelays(); $('kAddr').textContent = KP.address; $('kVid').textContent = V.addrOf(ID.pk); const kr = $('kRunes'); if (kr) kr.textContent = V.selfRuneFingerprint(ME.route); $('kSk').textContent = S.sk; $('kSol').textContent = S.sol; $('dotKeys').style.display = 'none'; }
 $('bReveal').onclick = () => { const s = $('secrets'); s.style.display = s.style.display === 'none' ? '' : 'none'; };
 $('bBackup').onclick = () => {
   const b = JSON.stringify({ app: 'valknet', network: 'devnet', v: 1, sk: S.sk, sol: S.sol, name: S.name, prog: S.prog, contacts: S.contacts, cheques: S.cheques, msgs: S.msgs, exported: new Date().toISOString() }, null, 1);
@@ -555,7 +576,7 @@ function consumeLink() {
   if (l.id === ME.id) { pending = null; toast('That’s your own link'); return true; }
   if (l.type === 'pay') { show('wallet'); renderPayReq(); toast('Payment request ready — review it below'); $('payReq').scrollIntoView({ behavior: 'smooth' }); return true; }
   pending = null;
-  resolveContact(l.id).then(async (c) => { const ex = S.contacts[c.id]; S.contacts[c.id] = { meta: c.meta, name: (ex && ex.name) || l.name || '', fp: c.fp, added: (ex && ex.added) || Date.now(), unread: (ex && ex.unread) || 0 }; save(); room = c.id; show('chat'); toast('Chat with ' + (S.contacts[c.id].name || 'your friend') + ' is ready'); })
+  resolveContact(l.id).then(async (c) => { const ex = S.contacts[c.id]; upsertContact(c, (ex && ex.name) || l.name || ''); room = c.id; show('chat'); toast('Chat with ' + (S.contacts[c.id].name || 'your friend') + ' is ready'); })
     .catch((e) => { show('chat'); toast(errMsg(e)); });
   return true;
 }

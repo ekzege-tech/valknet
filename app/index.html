@@ -64,6 +64,8 @@ button.danger{color:var(--bad);border-color:#5a2626}
 .row>input,.row>select{flex:1;min-width:120px}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;word-break:break-all;color:var(--ice)}
 .rn{font-family:ValkRunic,monospace;word-break:break-all;color:var(--gold);letter-spacing:1px}
+.runefp{font-family:ValkRunic,"Noto Sans Runic","Segoe UI Historic","Noto Sans",serif;font-size:20px;letter-spacing:4px;line-height:1.7;color:var(--gold2);word-break:break-word;user-select:all}
+.runefp.sm{font-size:14px;letter-spacing:2px}
 .box{background:#0b090d;border:1px solid var(--line);border-radius:6px;padding:9px 11px;max-height:120px;overflow:auto}
 .mut{color:var(--mut);font-size:13px}
 .note{font-size:12.5px;color:var(--mut);border-left:2px solid var(--line2);padding-left:10px;margin-top:10px}
@@ -300,7 +302,9 @@ ol.check li.next .t b{color:var(--gold2)}
         <label>Your name in the link (optional)</label><input id="myName" maxlength="24" placeholder="e.g. Nikolay" autocomplete="off">
         <div class="flexqr" style="margin-top:10px"><div class="qr" id="myQr"></div><div>
           <div class="box mono" id="myLink"></div>
-          <div class="mut" style="margin-top:6px">Safety code <span class="rn" id="myFp"></span> <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>A short code unique to your keys. Your friend can compare it with what they see to be sure it’s really you.</i></span></div>
+          <div class="mut" style="margin-top:8px">Your safety runes</div>
+          <div class="runefp sm notranslate" translate="no" id="myFp"></div>
+          <div class="note">These identify your keys only. In a chat, you and your friend compare the <b>pair</b> of runes shown there — if they match, nobody is in the middle.<br><span class="notranslate" translate="no">Это руны только ваших ключей. В чате сверяют <b>парный</b> код: если руны совпадают, посередине никого нет.</span></div>
           <div class="row"><button class="sm" id="bMyFull">Copy full key</button></div>
         </div></div>
       </details>
@@ -313,7 +317,12 @@ ol.check li.next .t b{color:var(--gold2)}
     </details>
   </div>
   <div id="chatRoom" style="display:none">
-    <div class="card"><h2><button class="sm ghost" id="bBack">←</button> <span id="roomName"></span> <span class="x rn" id="roomFp"></span></h2>
+    <div class="card"><h2><button class="sm ghost" id="bBack">←</button> <span id="roomName"></span> <span class="x" id="roomVerifiedLab" style="display:none">verified</span></h2>
+      <details class="adv" id="roomSafe"><summary>Safety runes <span class="rn sm notranslate" translate="no" id="roomFp"></span></summary>
+        <div class="runefp notranslate" translate="no" id="roomRunes"></div>
+        <div class="note" id="roomSafeNote"><b>Compare these runes with your contact in person or by another channel. If they match, nobody is in the middle.</b><br><span class="notranslate" translate="no">Сверьте эти руны с контактом лично или по другому каналу. Если они совпадают, посередине никого нет.</span></div>
+        <div class="row"><button class="sm" id="bCopyRunes" type="button">Copy runes</button><button class="sm" id="bVerifyContact" type="button">Mark as verified</button></div>
+      </details>
       <div class="ttlbar"><label for="ttlSel">Disappearing messages</label>
         <select id="ttlSel" aria-label="Disappearing messages timer">
           <option value="0">Off</option>
@@ -355,6 +364,9 @@ ol.check li.next .t b{color:var(--gold2)}
   <div class="card"><h2><span class="r">ᛗ</span> Your addresses</h2>
     <label>Wallet address</label><div class="box mono" id="kAddr"></div>
     <label>ValkNet identity</label><div class="box rn" id="kVid"></div>
+    <label>Your safety runes</label>
+    <div class="box runefp sm notranslate" translate="no" id="kRunes"></div>
+    <div class="note">Compare the <b>pair</b> of runes inside a chat, not this line alone. If they match what your friend sees, nobody is in the middle.<br><span class="notranslate" translate="no">В чате сверяют парные руны, а не только эту строку. Если они совпадают с тем, что видит друг, посередине никого нет.</span></div>
     <div class="row"><button class="sm danger" id="bWipe">Erase everything from this device</button></div>
   </div>
   <div class="card"><h2><span class="r">ᛞ</span> Install &amp; about</h2>

@@ -147,6 +147,8 @@ valknet stealth meta|create|seal|balance|fund|open|claim …   # стелс-пе
 
 ## Приложение ValkNet (PWA, devnet alpha) — `app/`
 
+**Safety runes (Dec 6).** In a chat, both people see the same 20 Elder Futhark runes derived from their X25519 + ML-KEM-768 public keys (SHA-256 over the sorted keys with tag `valknet-rune-fp-v1`, then unbiased base-24; ≈91.7 bits). Compare them in person or over another channel — if they match, nobody is in the middle. Encryption itself is unchanged; this is only a Signal-style safety number. You can mark a contact as verified. Your own runes are also shown under the invite QR and in Backup.
+
 **UX v2 (Dec 5).** First-run "How it works" (4 steps) and a progress checklist; plain-English labels with "?" tips (auto-translate friendly); empty states; "Try it on myself" (private payment + chat to self) so a solo newcomer can see everything work. New: **free test tokens with no SOL needed** (the faucet is fee payer and pays ATA rent, plus a ~0.0055 SOL drip; client rebuilds and checks the message before submit; capped 25 sponsored claims/day, falls back to the user-pays path); **invite links** `#c=<id>&n=<name>` (one tap: vault + tokens + chat opened); **payment-request links** `#pay=<id>&a=<amount>&m=<memo>&n=<name>` (prefills the private send form). Live e2e: `node tools/app-ux-e2e.mjs` (results in `app/DEVNET_E2E.md`).
 
 **Открыть:** https://valknet-app.valknet.workers.dev/ — ставится на телефон/компьютер из браузера («Установить приложение» / «На экран Домой»).

@@ -835,6 +835,56 @@ function parseContact(str) {
   const meta = String(str).replace(/\s+/g, ''); const { route, scan } = parseMetaPQ(meta);
   return { meta, route, scan, id: contactIdOf(meta), mbox: mailboxOf(route.x), fp: fingerprint(route.x) };
 }
+
+// ── Contact safety runes (display only — encryption is unchanged) ──
+// Elder Futhark, 24 runes of the U+16A0 block. This is a pairwise verification fingerprint
+// (like Signal safety numbers): both parties independently derive the same 20-rune string
+// from their X25519 + ML-KEM-768 public keys. 20 × log2(24) ≈ 91.73 bits (≥ 80).
+// Construction: SHA-256("valknet-rune-fp-v1" ‖ lo ‖ hi) where lo, hi are the two parties'
+// (X25519 ‖ ML-KEM-768 ek) blobs sorted lexicographically, then unbiased base-24 encoding
+// by rejection sampling (skip bytes ≥ 240 = 24×10). Extra SHA-256(digest ‖ counter) blocks
+// are only used if the first digest doesn't yield 20 accepted bytes.
+const FUTHARK24 = [...'ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗᛚᛜᛞᛟ'];
+const RUNE_FP_TAG = 'valknet-rune-fp-v1', RUNE_FP_SELF_TAG = 'valknet-rune-fp-self-v1', RUNE_FP_LEN = 20;
+function cmpBytes(a, b) {
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) if (a[i] !== b[i]) return a[i] - b[i];
+  return a.length - b.length;
+}
+function partyKeyBlob(party) {
+  if (!party || !(party.x instanceof Uint8Array) || party.x.length !== 32 || !(party.ek instanceof Uint8Array) || party.ek.length !== 1184) throw new Error('party keys');
+  return cat(party.x, party.ek);
+}
+/** Unbiased map of a digest onto n Elder Futhark runes (rejection sampling). */
+function encodeFuthark24(seed, n = RUNE_FP_LEN) {
+  let out = '', i = 0, round = 0, buf = seed;
+  while (out.length < n) {
+    if (i >= buf.length) { round++; if (round > 32) throw new Error('rune encode'); buf = sha256(cat(seed, Uint8Array.of(round))); i = 0; }
+    const b = buf[i++];
+    if (b >= 240) continue;
+    out += FUTHARK24[b % 24];
+  }
+  return out;
+}
+function formatRuneFp(runes) {
+  const s = [...String(runes)].filter((r) => r !== ' ' && r !== '\u00a0').join('');
+  const parts = [];
+  for (let i = 0; i < s.length; i += 5) parts.push(s.slice(i, i + 5));
+  return parts.join(' ');
+}
+function parseRuneFp(s) {
+  const r = [...String(s || '')].filter((c) => c !== ' ' && c !== '\u00a0');
+  if (r.length !== RUNE_FP_LEN || r.some((c) => !FUTHARK24.includes(c))) throw new Error('rune fingerprint');
+  return r.join('');
+}
+function runeFingerprint(a, b) {
+  const A = partyKeyBlob(a), B = partyKeyBlob(b);
+  const [lo, hi] = cmpBytes(A, B) <= 0 ? [A, B] : [B, A];
+  return formatRuneFp(encodeFuthark24(sha256(cat(enc8.encode(RUNE_FP_TAG), lo, hi))));
+}
+function selfRuneFingerprint(party) {
+  return formatRuneFp(encodeFuthark24(sha256(cat(enc8.encode(RUNE_FP_SELF_TAG), partyKeyBlob(party)))));
+}
 function myContact(sk) { const meta = metaPQOf(sk); return { ...parseContact(meta), mbox: mailboxOf(pubFromPriv(sk)) }; }
 /** Seal {k:'msg'|'cheque', ...} for a contact: PQ hybrid packet (sealed sender, padded). */
 function sealEnvelope(body, skS, contact) { return encryptPacketPQ(JSON.stringify({ v: 1, ...body }), skS, contact.route).packet; }
@@ -1265,6 +1315,7 @@ function makeLink(origin, { type = 'invite', id, name = '', amount = '', memo = 
 
 if (typeof globalThis !== 'undefined') globalThis.VALK = {
   APP, ALPHABET, encodeWithChecksum, decodeWithChecksum, sha256, sha512, hkdf, pubFromPriv, addrOf, secretOf, secretFrom, fingerprint, rnd, cat, eq, hexOf,
+  FUTHARK24, RUNE_FP_TAG, RUNE_FP_SELF_TAG, RUNE_FP_LEN, encodeFuthark24, formatRuneFp, parseRuneFp, partyKeyBlob, runeFingerprint, selfRuneFingerprint,
   MLKEM, pqIdOf, pqAddrOf, parsePQAddr, encryptPacketPQ, openAny, encryptPacket, metaOf, metaPQOf, parseMetaPQ, stealthCreate, stealthCreatePQ, stealthDerive, stealthDerivePQ,
   buildNote, parseNote, toBase, fromBase, b58enc, b58dec, isSolAddr, edKeypair, parseSolanaSecret, isOnCurve, findPDA, ataOf, IX, compileMessage, signTx, b64std,
   rpc, getBalances, confirmSig, sendIxs, airdrop, sendSol, sendValkPublic, stealthFundIxs, stealthSend, stealthOpenNote, stealthClaim, explorerTx, explorerAddr,
