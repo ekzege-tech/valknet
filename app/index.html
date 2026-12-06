@@ -35,6 +35,7 @@ header{display:flex;align-items:center;gap:12px;padding:12px 16px calc(10px);pad
 .dev{font-size:11px;font-weight:700;letter-spacing:1.5px;color:#ffb36b;border:1px solid #7a4a1e;background:#1f1208;padding:3px 8px;border-radius:99px;white-space:nowrap}
 select.tr{width:auto;background:#0c0a0e;border:1px solid var(--line);color:var(--gold);border-radius:8px;padding:5px 6px;font-size:12px;max-width:96px;-webkit-appearance:none;appearance:none}
 @media(max-width:480px){.brand small{font-size:9px;letter-spacing:1px}.brand b{font-size:17px;letter-spacing:4px}}
+@media(max-width:420px){.dev{font-size:10px;padding:2px 6px;letter-spacing:.5px}.hdr-r{gap:5px}header{gap:8px;padding-left:10px;padding-right:10px}.valknut{width:36px;height:36px}#bLock{padding:4px 7px}}
 .runestrip{text-align:center;font-family:ValkRunic,serif;letter-spacing:7px;color:var(--gold);opacity:.55;font-size:13px;padding:6px 0;border-bottom:1px solid #1d1710;white-space:nowrap;overflow:hidden}
 main{max-width:720px;margin:0 auto;padding:14px 14px 30px}
 .view{display:none;animation:fade .35s ease}
@@ -80,10 +81,18 @@ button.danger{color:var(--bad);border-color:#5a2626}
 .flexqr{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
 .flexqr>div:last-child{flex:1;min-width:200px}
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;justify-content:center;gap:4px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:linear-gradient(0deg,rgba(8,7,10,.98),rgba(16,13,20,.9));border-top:1px solid #2a2016;backdrop-filter:blur(8px)}
-nav.tabs button{flex:1;max-width:150px;border:0;background:transparent;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 4px;font-size:11.5px;letter-spacing:1px}
+nav.tabs button{position:relative;flex:1;min-width:0;max-width:150px;border:0;border-radius:12px;background:transparent;color:var(--mut);display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 2px;font-size:11.5px;letter-spacing:.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+nav.tabs button *{pointer-events:none}
 nav.tabs button i{font-style:normal;font-family:ValkRunic,serif;font-size:21px;line-height:1}
-nav.tabs button.on{color:var(--gold2);text-shadow:0 0 12px rgba(240,201,110,.6)}
-nav.tabs .dot{position:absolute;margin-left:22px;margin-top:-2px;width:8px;height:8px;border-radius:50%;background:var(--ember);display:none}
+nav.tabs button.on{color:var(--gold2);background:rgba(212,168,75,.13);text-shadow:0 0 12px rgba(240,201,110,.6);box-shadow:inset 0 0 0 1px rgba(212,168,75,.35)}
+nav.tabs button.on::before{content:"";position:absolute;top:0;left:24%;right:24%;height:3px;border-radius:0 0 3px 3px;background:var(--gold2);box-shadow:0 0 10px var(--gold2)}
+nav.tabs button.on span.lb{font-weight:700}
+nav.tabs .dot{position:absolute;top:4px;left:calc(50% + 10px);width:8px;height:8px;border-radius:50%;background:var(--ember);display:none}
+.view[hidden]{display:none!important}
+ol.paysteps{list-style:none;margin:6px 0 0;padding:0}ol.paysteps li{display:flex;gap:8px;align-items:center;padding:2px 0;color:var(--mut)}ol.paysteps li.done{color:var(--ok)}ol.paysteps li.cur{color:var(--gold2)}ol.paysteps li small{margin-left:auto;font-variant-numeric:tabular-nums}
+.quick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.quick button{padding:12px 6px;font-size:14px}
+@media(max-width:420px){.quick{grid-template-columns:1fr}}
+html[lang=ru] .ru-dup{display:none}
 .list .it{display:flex;gap:10px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:6px;margin-bottom:8px;background:#0b090d;cursor:pointer}
 .list .it:hover{border-color:var(--gold)}
 .av{width:36px;height:36px;border-radius:50%;flex:none;display:grid;place-items:center;font-family:ValkRunic,serif;color:#140d04;background:radial-gradient(circle at 30% 30%,#f0c96e,#8a6420);font-size:16px}
@@ -105,8 +114,6 @@ nav.tabs .dot{position:absolute;margin-left:22px;margin-top:-2px;width:8px;heigh
 #toast.on{opacity:1;transform:translateX(-50%)}
 .spin{display:inline-block;width:12px;height:12px;border:2px solid var(--gold);border-right-color:transparent;border-radius:50%;animation:sp 1s linear infinite;vertical-align:-1px;margin-right:6px}
 @keyframes sp{to{transform:rotate(360deg)}}
-#google_translate_element,.goog-te-banner-frame,.skiptranslate iframe{display:none!important}
-body{top:0!important}
 video.scan{width:100%;max-height:260px;border-radius:6px;background:#000;display:none;margin-top:8px}
 .ttlbar{display:flex;align-items:center;gap:8px;margin:8px 0 4px;flex-wrap:wrap}
 .ttlbar label{margin:0;font-size:12px;color:var(--mut);letter-spacing:0;text-transform:none}
@@ -159,11 +166,11 @@ ol.check li.next .t b{color:var(--gold2)}
   <div class="brand notranslate" translate="no"><b>VALKNET</b><small>Anonymity · Private Payments</small></div>
   <div class="hdr-r">
     <span class="dev" title="Solana devnet: test tokens only, no real value">DEVNET ALPHA</span>
-    <select class="tr notranslate" translate="no" id="trSel" aria-label="Language"><option value="en">EN ▾</option></select>
+    <button class="sm ghost" id="bLock" type="button" title="Lock now" aria-label="Lock now" hidden>🔒</button>
+    <select class="tr notranslate" translate="no" id="langSel" aria-label="Language"><option value="en">EN</option><option value="ru">RU</option></select>
   </div>
 </header>
 <div class="runestrip notranslate" translate="no" aria-hidden="true">ᚠᚢᚦᚨᚱᚲ ᛫ ᚷᚹᚺᚾᛁᛃ ᛫ ᛇᛈᛉᛊᛏ ᛫ ᛒᛖᛗᛚᛜ ᛫ ᛞᛟ</div>
-<div id="google_translate_element"></div>
 
 <main>
 <!-- ═════ first visit ═════ -->
@@ -189,8 +196,28 @@ ol.check li.next .t b{color:var(--gold2)}
     <textarea id="impId" class="mono" placeholder='{"app":"valknet",...}  or  valk-sk:ᚠᚢᚦ…'></textarea>
     <label>Solana wallet secret (optional): Base58 from Phantom or JSON array from solana-keygen</label>
     <input id="impSol" class="mono" placeholder="leave empty to create a new practice wallet" autocomplete="off">
+    <label for="impPw">Backup password (if the file is encrypted)</label>
+    <input id="impPw" type="password" autocomplete="off">
     <div class="row"><button id="bImport">Restore</button><label class="mut" style="margin:0;text-transform:none;letter-spacing:0"><input type="file" id="impFile" accept=".json,application/json" style="width:auto"> or choose a backup file</label></div>
     <div class="out" id="impOut"></div>
+  </details>
+</section>
+
+<!-- ═════ locked (secrets encrypted with the user's password) ═════ -->
+<section class="view" id="v-lock">
+  <div class="hero">
+    <svg class="valknut notranslate" translate="no" viewBox="0 0 100 100" aria-hidden="true"><path fill="url(#vkg)" fill-rule="evenodd" d="__VALKNUT__"/></svg>
+    <h1 style="font-size:20px;letter-spacing:3px">Your vault is locked</h1>
+    <p>Your keys are encrypted on this device. Enter your password to open them.</p>
+  </div>
+  <div class="card"><h2><span class="r">ᛟ</span> Unlock</h2>
+    <form id="lockForm" autocomplete="off"><label for="lockPw">Password or PIN</label><input id="lockPw" type="password" autocomplete="current-password" enterkeyhint="go">
+    <div class="row"><button class="pri big" id="bUnlock" type="submit">Unlock</button></div></form>
+    <div class="out" id="lockOut"></div>
+  </div>
+  <details class="card fold"><summary>Forgot your password?</summary>
+    <p class="mut">Nobody can recover it — not even us. You can restore from a backup file, or erase this device and start over.</p>
+    <div class="row"><button class="sm danger" id="bLockWipe" type="button">Erase this device</button></div>
   </details>
 </section>
 
@@ -217,6 +244,12 @@ ol.check li.next .t b{color:var(--gold2)}
   <div class="card" id="checkCard"><h2><span class="r">ᛞ</span> Getting started <span class="x" id="checkCount"></span></h2>
     <div class="bar"><i id="checkBar"></i></div>
     <ol class="check" id="checkList"></ol>
+  </div>
+  <div class="card banner" id="lockPrompt" style="display:none"><h2><span class="r">ᛟ</span> Protect your keys with a password</h2>
+    <p class="mut">Right now your keys sit unencrypted in this browser. With a password they are encrypted on this device (AES-256-GCM, key from your password via PBKDF2, 600,000 rounds), and the app asks for it when you open it.</p>
+    <form id="lpForm" autocomplete="off"><div class="row"><input id="lpPw" type="password" placeholder="New password (8+ characters)" autocomplete="new-password"><input id="lpPw2" type="password" placeholder="Repeat password" autocomplete="new-password"></div>
+    <div class="row"><button class="pri" id="bLpSet" type="submit">Encrypt my keys</button><button class="ghost sm" id="bLpLater" type="button">Not now</button></div></form>
+    <div class="out" id="lpOut"></div>
   </div>
   <div class="card" id="payReq" style="display:none"><h2><span class="r">ᛉ</span> Payment request</h2>
     <div id="payReqText"></div><div class="row"><button class="pri" id="bPayReqGo">Review &amp; pay</button><button class="ghost" id="bPayReqX">Dismiss</button></div>
@@ -266,10 +299,10 @@ ol.check li.next .t b{color:var(--gold2)}
 <!-- ═════ incoming private payments ═════ -->
 <section class="view" id="v-private">
   <div class="card"><h2><span class="r">ᛉ</span> Incoming private payments <span class="x" id="scanState"></span></h2>
-    <p class="mut">When someone pays you privately, it shows up here by itself. Tap <b>Claim</b> to move the money into your wallet.</p>
+    <p class="mut">When someone pays you privately, it shows up here by itself. Tap “Move to my vault” to add it to your balance.</p>
     <div class="row"><button id="bScan">Check now</button></div>
     <div class="list" id="chqList" style="margin-top:10px"></div>
-    <div class="note">Claiming leaves a visible link between the one-time address and your wallet. <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>For maximum privacy you could claim into a fresh wallet. For this practice network the simple option is fine.</i></span></div>
+    <div class="note"><b>Privacy:</b> “Move to my vault” is a public transfer from the payment’s one-time vault into your main vault, so anyone can link this payment to your vault. “Keep in vault” leaves the money where it is (only your key can move it) and creates no link. “Elsewhere…” sends it to another address, which links the payment to that address instead. <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>The amount is visible on the blockchain in every case. Leaving payments in their own vaults is the most private option; the app still shows them here.</i></span></div>
   </div>
   <details class="card fold"><summary>Got a payment note by other means? Paste it</summary>
     <textarea id="chqIn" class="mono" placeholder='ᛩᚹᚨᛚᚲ… sealed note or {"v":2,"k":"valk-stealth/2-pq",…}'></textarea>
@@ -280,7 +313,7 @@ ol.check li.next .t b{color:var(--gold2)}
 <!-- ═════ swap to VALK (devnet demo) ═════ -->
 <section class="view" id="v-swap">
   <div class="card"><h2><span class="r">ᛋ</span> Swap to VALK <span class="x">practice network</span></h2>
-    <div class="note" id="swapLabel" style="border-left-color:var(--ember);color:var(--gold2)"><b>Test network, demo rate, not real money.</b><br><span class="notranslate" translate="no">Тестовая сеть, демо-курс, не настоящие деньги</span></div>
+    <div class="note" id="swapLabel" style="border-left-color:var(--ember);color:var(--gold2)"><b>Test network, demo rate, not real money.</b><br><span class="notranslate ru-dup" translate="no">Тестовая сеть, демо-курс, не настоящие деньги</span></div>
     <div class="note">You can swap practice SOL, or free test tokens named like USDT, BTC, ETH and XRP. The test tokens are not the real coins. Devnet SOL is practice SOL from public faucets. None of this has money value. The rates are made-up round numbers for the demo, not market prices. Nothing here can be bought or sold for real money.</div>
     <div id="swapBals" class="mut" style="margin-top:10px"></div>
     <label style="margin-top:10px">You pay</label>
@@ -298,6 +331,10 @@ ol.check li.next .t b{color:var(--gold2)}
 <!-- ═════ chat ═════ -->
 <section class="view" id="v-chat">
   <div id="chatHome">
+    <div class="card" id="chatStart"><h2><span class="r">ᚨ</span> Encrypted chat</h2>
+      <p class="mut">Messages are encrypted on your device before they leave it. Try it on yourself first — it takes a few seconds.</p>
+      <div class="quick"><button class="pri" id="bNoteSelf" type="button">✉ Note to self</button><button id="bNewChat" type="button">➕ New chat</button><button id="bInviteFriend" type="button">🔗 Invite a friend</button></div>
+    </div>
     <div class="card"><h2><span class="r">ᚨ</span> Invite a friend <span class="x"><span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>Your link opens ValkNet on your friend’s phone with you already added. It contains only public keys — never your secrets.</i></span></span></h2>
       <p class="mut">Send your link. When they open it, they can message you — and pay you privately — in one tap.</p>
       <div class="row"><button class="pri" id="bMyShare">Share my invite link</button><button class="sm" id="bMyCopy">Copy link</button></div>
@@ -307,15 +344,16 @@ ol.check li.next .t b{color:var(--gold2)}
           <div class="box mono" id="myLink"></div>
           <div class="mut" style="margin-top:8px">Your safety runes</div>
           <div class="runefp sm notranslate" translate="no" id="myFp"></div>
-          <div class="note">These identify your keys only. In a chat, you and your friend compare the <b>pair</b> of runes shown there — if they match, nobody is in the middle.<br><span class="notranslate" translate="no">Это руны только ваших ключей. В чате сверяют <b>парный</b> код: если руны совпадают, посередине никого нет.</span></div>
+          <div class="note">These identify your keys only. In a chat, you and your friend compare the <b>pair</b> of runes shown there — if they match, nobody is in the middle.<br><span class="notranslate ru-dup" translate="no">Это руны только ваших ключей. В чате сверяют <b>парный</b> код: если руны совпадают, посередине никого нет.</span></div>
           <div class="row"><button class="sm" id="bMyFull">Copy full key</button></div>
         </div></div>
       </details>
     </div>
     <div class="card"><h2><span class="r">ᛚ</span> Chats <span class="x" id="pollState"></span></h2><div class="list" id="convList"></div></div>
-    <details class="card fold" id="addCard"><summary>Add a friend with their link</summary>
+    <details class="card fold" id="addCard"><summary>New chat: paste a friend’s link or scan their QR</summary>
+      <p class="mut">Ask your friend for their invite link (Chat → Invite a friend), or scan the QR on their screen. A full ValkNet key (valk-stealth-pq:…) works too.</p>
       <input id="addIn" class="mono" placeholder="Paste your friend’s ValkNet link, or the text from a QR" autocomplete="off">
-      <div class="row"><input id="addName" placeholder="Their name (only you see it)" maxlength="40"><button id="bAdd">Add</button><button id="bQrScan" class="ghost">📷 Scan QR</button></div>
+      <div class="row"><input id="addName" placeholder="Their name (only you see it)" maxlength="40"><button id="bAdd" class="pri">Add &amp; open chat</button><button id="bQrScan" class="ghost">📷 Scan QR</button></div>
       <div class="out" id="addOut"></div>
     </details>
   </div>
@@ -323,7 +361,7 @@ ol.check li.next .t b{color:var(--gold2)}
     <div class="card"><h2><button class="sm ghost" id="bBack">←</button> <span id="roomName"></span> <span class="x" id="roomVerifiedLab" style="display:none">verified</span></h2>
       <details class="adv" id="roomSafe"><summary>Safety runes <span class="rn sm notranslate" translate="no" id="roomFp"></span></summary>
         <div class="runefp notranslate" translate="no" id="roomRunes"></div>
-        <div class="note" id="roomSafeNote"><b>Compare these runes with your contact in person or by another channel. If they match, nobody is in the middle.</b><br><span class="notranslate" translate="no">Сверьте эти руны с контактом лично или по другому каналу. Если они совпадают, посередине никого нет.</span></div>
+        <div class="note" id="roomSafeNote"><b>Compare these runes with your contact in person or by another channel. If they match, nobody is in the middle.</b><br><span class="notranslate ru-dup" translate="no">Сверьте эти руны с контактом лично или по другому каналу. Если они совпадают, посередине никого нет.</span></div>
         <div class="row"><button class="sm" id="bCopyRunes" type="button">Copy runes</button><button class="sm" id="bVerifyContact" type="button">Mark as verified</button></div>
       </details>
       <div class="ttlbar"><label for="ttlSel">Disappearing messages</label>
@@ -351,7 +389,13 @@ ol.check li.next .t b{color:var(--gold2)}
       <label>ValkNet secret (never share)</label><div class="box rn" id="kSk"></div>
       <label>Wallet secret key (Base58, Phantom-compatible; never share)</label><div class="box mono" id="kSol"></div>
     </div>
-    <div class="note">Keys are stored unencrypted in this browser. Anyone with access to this device profile can use them. Practice network only — don’t import a wallet that holds real money.</div>
+    <label for="bkPw">Backup password <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>The backup file is encrypted with this password (AES-256-GCM). If you have set a device password, it is used automatically. Without a password the file contains your keys in plain text.</i></span></label>
+    <input id="bkPw" type="password" placeholder="Password for the backup file (recommended)" autocomplete="new-password">
+    <div class="note" id="lockState"></div>
+    <form id="pwForm" autocomplete="off"><div class="row"><input id="pwNew" type="password" placeholder="New password (8+ characters)" autocomplete="new-password"><input id="pwNew2" type="password" placeholder="Repeat password" autocomplete="new-password"></div>
+    <div class="row"><button class="sm pri" id="bPwSet" type="submit">Set password</button><button class="sm ghost" id="bPwOff" type="button">Remove password</button><button class="sm" id="bLockNow" type="button">🔒 Lock now</button></div></form>
+    <div class="out" id="pwOut"></div>
+    <div class="note">Practice network only — don’t import a wallet that holds real money.</div>
   </div>
   <div class="card" id="relayCard"><h2><span class="r">ᚱ</span> Relays <span class="x" id="relaySum">checking…</span></h2>
     <p class="mut">Messages travel through several relays at once, so one relay going down doesn’t stop your chat. Relays only store scrambled messages and can’t read them. <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>Each message is copied to several relays from the signed ValkNet relay list. Your app checks all of them and removes duplicates. Anyone can run a relay — see “Run a relay” on the website.</i></span></p>
@@ -360,6 +404,8 @@ ol.check li.next .t b{color:var(--gold2)}
     <select id="fanoutSel"><option value="2">2 relays</option><option value="3" selected>3 relays (recommended)</option><option value="4">4 relays</option></select>
     <label for="relayUrl">Add your own relay <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>Paste the address of a ValkNet relay you or a friend runs, like https://my-relay.example.workers.dev. Your friends only receive through it if they add it too.</i></span></label>
     <div class="row"><input id="relayUrl" placeholder="https://my-relay.example.workers.dev" autocomplete="off" spellcheck="false"><button class="sm" id="bRelayAdd">Add relay</button><button class="sm" id="bRelayCheck">Check now</button></div>
+    <label class="chk"><input type="checkbox" id="hopChk" checked> Route through two relays (onion hop) <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>Your app wraps each relay request in an extra encryption layer for a second relay. The first relay sees your IP address but not which mailbox you use; the second sees the mailbox but only the first relay’s address. Both relays in the list are currently run by the ValkNet author, so this does not protect you from that operator.</i></span></label>
+    <div class="note" id="hopState"></div>
     <label class="chk"><input type="checkbox" id="receiptChk" checked> Send delivery receipts <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>After a message arrives, your app signs a small receipt saying which relay delivered it. Receipts count toward future relay rewards (practice network: no real payouts). They use a daily throwaway key, not your wallet, and contain no message content.</i></span></label>
     <div class="out" id="relayOut"></div>
     <p class="mut"><a href="https://valknet-playground.valknet.workers.dev/run-a-relay" target="_blank" rel="noopener">Run a relay ↗</a></p>
@@ -369,7 +415,7 @@ ol.check li.next .t b{color:var(--gold2)}
     <label>ValkNet identity</label><div class="box rn" id="kVid"></div>
     <label>Your safety runes</label>
     <div class="box runefp sm notranslate" translate="no" id="kRunes"></div>
-    <div class="note">Compare the <b>pair</b> of runes inside a chat, not this line alone. If they match what your friend sees, nobody is in the middle.<br><span class="notranslate" translate="no">В чате сверяют парные руны, а не только эту строку. Если они совпадают с тем, что видит друг, посередине никого нет.</span></div>
+    <div class="note">Compare the <b>pair</b> of runes inside a chat, not this line alone. If they match what your friend sees, nobody is in the middle.<br><span class="notranslate ru-dup" translate="no">В чате сверяют парные руны, а не только эту строку. Если они совпадают с тем, что видит друг, посередине никого нет.</span></div>
     <div class="row"><button class="sm danger" id="bWipe">Erase everything from this device</button></div>
   </div>
   <div class="card"><h2><span class="r">ᛞ</span> Install &amp; about</h2>
@@ -377,7 +423,7 @@ ol.check li.next .t b{color:var(--gold2)}
     <p class="mut" id="installHint">iPhone: Share → “Add to Home Screen”. Android / desktop Chrome: menu → “Install app”.</p>
     <ul class="mut" style="padding-left:18px">
       <li>Messages are sealed with <span class="notranslate" translate="no">X25519 + ML-KEM-768</span> (post-quantum) and padded so length reveals nothing.</li>
-      <li>Several independent relays hold only scrambled messages for up to 14 days, or less if you turn on disappearing messages in a chat. Each message is copied to 2–4 relays; a relay sees timing and your IP address, never content. Multi-hop onion routing is not in the app yet.</li>
+      <li>Several relays hold only scrambled messages for up to 14 days, or less if you turn on disappearing messages in a chat. Each message is copied to 2–4 relays and routed through a second relay (2-hop), so one relay sees your IP address and the other sees the mailbox, and neither sees content. Both public relays are currently run by the ValkNet author, so they are not independent yet.</li>
       <li>Private payments use one-time addresses on <span class="notranslate" translate="no">Solana</span> devnet. The sender’s transfer and the amount are still public on the blockchain. Hiding amounts (Confidential Balances) is not in the app yet.</li>
       <li>You can share a receive address or payment link as a QR, and scan a QR (or paste the link) to pay or add a friend.</li>
       <li>Alpha software, not independently audited.</li>
@@ -386,12 +432,12 @@ ol.check li.next .t b{color:var(--gold2)}
 </section>
 </main>
 
-<nav class="tabs">
-  <button data-v="wallet"><i class="notranslate" translate="no">ᚠ</i>Wallet</button>
-  <button data-v="chat"><i class="notranslate" translate="no">ᚨ</i>Chat<span class="dot" id="dotChat"></span></button>
-  <button data-v="swap"><i class="notranslate" translate="no">ᛋ</i>Swap</button>
-  <button data-v="private"><i class="notranslate" translate="no">ᛉ</i>Inbox<span class="dot" id="dotPriv"></span></button>
-  <button data-v="keys"><i class="notranslate" translate="no">ᛟ</i>Backup<span class="dot" id="dotKeys"></span></button>
+<nav class="tabs" aria-label="Main">
+  <button type="button" data-v="wallet"><i class="notranslate" translate="no" aria-hidden="true">ᚠ</i><span class="lb">Wallet</span></button>
+  <button type="button" data-v="chat"><i class="notranslate" translate="no" aria-hidden="true">ᚨ</i><span class="lb">Chat</span><span class="dot" id="dotChat"></span></button>
+  <button type="button" data-v="swap"><i class="notranslate" translate="no" aria-hidden="true">ᛋ</i><span class="lb">Swap</span></button>
+  <button type="button" data-v="private"><i class="notranslate" translate="no" aria-hidden="true">ᛉ</i><span class="lb">Inbox</span><span class="dot" id="dotPriv"></span></button>
+  <button type="button" data-v="keys"><i class="notranslate" translate="no" aria-hidden="true">ᛟ</i><span class="lb">Backup</span><span class="dot" id="dotKeys"></span></button>
 </nav>
 <div id="qrOverlay" aria-hidden="true">
   <div class="card">
@@ -405,6 +451,7 @@ ol.check li.next .t b{color:var(--gold2)}
 <div id="toast"></div>
 <script>/*__QR__*/</script>
 <script>/*__CORE__*/</script>
+<script>/*__I18N__*/</script>
 <script>/*__UI__*/</script>
 <script>/*__FEEDBACK__*/</script>
 </body>

@@ -3,7 +3,7 @@
 // Separate from ui.js on purpose. Sends only what the tester types, plus a random per-device id (not linked to any key or address).
 // Events are counted once per device and name: open, got_tokens, message_sent, stealth_payment, vault_used, claimed.
 (function () {
-const V = globalThis.VALK, $ = (id) => document.getElementById(id);
+const V = globalThis.VALK, $ = (id) => document.getElementById(id), T = (k) => (globalThis.VALK_I18N ? globalThis.VALK_I18N.T(k) : k);
 if (!V || !/^https?:$/.test(location.protocol)) return;
 const LS = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (_) {} return null; };
 let uid = LS('valkfb.uid');
@@ -20,17 +20,23 @@ wrap('sendEnvelope', ['message_sent'], (a) => a[0] && a[0].k === 'msg');
 wrap('stealthSend', ['stealth_payment']);
 wrap('stealthSendVault', ['stealth_payment', 'vault_used']);
 wrap('vaultClaim', ['vault_used']);
+wrap('appSend', ['stealth_payment', 'vault_used']);
+wrap('vaultPay', ['stealth_payment', 'vault_used']);
 wrap('stealthClaim', ['claimed']);
 wrap('requestFaucet', ['got_tokens']);
 wrap('requestSponsored', ['got_tokens']);
 track('open');
 
 const css = document.createElement('style');
-css.textContent = `#fbBtn{position:fixed;left:10px;max-width:calc(100vw - 20px);bottom:calc(76px + env(safe-area-inset-bottom));z-index:7;padding:7px 12px;font-size:12px;border-radius:999px;box-shadow:0 2px 14px rgba(0,0,0,.6)}
+css.textContent = `#fbBtn{position:fixed;left:10px;max-width:calc(100vw - 20px);bottom:calc(76px + env(safe-area-inset-bottom));transition:bottom .15s;z-index:7;padding:7px 12px;font-size:12px;border-radius:999px;box-shadow:0 2px 14px rgba(0,0,0,.6)}
 #fbOv{position:fixed;inset:0;z-index:21;background:rgba(8,7,10,.86);display:none;align-items:flex-end;justify-content:center;padding:18px 16px calc(18px + env(safe-area-inset-bottom));overflow:auto}
 #fbOv.on{display:flex}#fbOv .card{width:100%;max-width:440px;margin:0}#fbOv label{display:block;margin-top:10px}#fbOv textarea{min-height:64px}`;
 document.head.appendChild(css);
-const btn = document.createElement('button'); btn.id = 'fbBtn'; btn.type = 'button'; btn.textContent = '💬 Become a tester / Feedback'; document.body.appendChild(btn);
+const btn = document.createElement('button'); btn.id = 'fbBtn'; btn.type = 'button'; btn.textContent = T('💬 Become a tester / Feedback'); document.body.appendChild(btn);
+// keep the button just above the tab bar, whatever height the bar has (long labels, safe areas, zoom): it must never cover a tab
+const nav = document.querySelector('nav.tabs');
+const place = () => { const r = nav && nav.style.display !== 'none' ? nav.getBoundingClientRect() : null; btn.style.bottom = (r && r.height ? Math.ceil(innerHeight - r.top) + 10 : 14) + 'px'; };
+place(); addEventListener('resize', place); if (nav && 'ResizeObserver' in window) new ResizeObserver(place).observe(nav); if (nav) new MutationObserver(place).observe(nav, { attributes: true, attributeFilter: ['style'] });
 const ov = document.createElement('div'); ov.id = 'fbOv'; ov.setAttribute('aria-hidden', 'true');
 ov.innerHTML = `<div class="card" role="dialog" aria-label="Tester feedback"><h2><span class="r">ᛗ</span> Become a tester / Feedback</h2>
 <p class="mut">Thanks for trying ValkNet! This is a test network with test tokens only, no real money. Two lines are enough. Not sure what to try? <a href="https://github.com/ekzege-tech/valknet/issues?q=Testers+wanted" target="_blank" rel="noopener">5-minute test script</a>.</p>
@@ -44,13 +50,13 @@ const open = (on) => { ov.classList.toggle('on', on); ov.setAttribute('aria-hidd
 btn.onclick = () => open(true); $('fbClose').onclick = () => open(false); ov.onclick = (e) => { if (e.target === ov) open(false); };
 $('fbSend').onclick = async (e) => {
   const worked = $('fbWorked').value.trim(), broke = $('fbBroke').value.trim(), contact = $('fbContact').value.trim(), out = $('fbOut');
-  if (!worked && !broke) { out.className = 'out bad'; out.textContent = 'Write at least a few words about what worked or what broke.'; return; }
-  e.target.disabled = true; out.className = 'out mut'; out.textContent = 'Sending…';
+  if (!worked && !broke) { out.className = 'out bad'; out.textContent = T('Write at least a few words about what worked or what broke.'); return; }
+  e.target.disabled = true; out.className = 'out mut'; out.textContent = T('Sending…');
   try {
     const r = await post('feedback', { uid, worked, broke, contact, ua: navigator.userAgent.slice(0, 160), view: (document.querySelector('.view.on') || {}).id || '' });
     const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
-    out.className = 'out ok'; out.textContent = '✔ Thank you! We read every message.'; $('fbWorked').value = $('fbBroke').value = '';
-  } catch (er) { out.className = 'out bad'; out.textContent = 'Could not send: ' + String(er.message || er); }
+    out.className = 'out ok'; out.textContent = T('✔ Thank you! We read every message.'); $('fbWorked').value = $('fbBroke').value = '';
+  } catch (er) { out.className = 'out bad'; out.textContent = T('Could not send: ') + String(er.message || er); }
   e.target.disabled = false;
 };
 })();
