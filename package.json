@@ -8,7 +8,7 @@
     "valknet": "bin/valknet.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20.19"
   },
   "scripts": {
     "start": "node bin/valknet.js demo",
@@ -25,6 +25,12 @@
     "relay:tally": "node tools/relay-tally.mjs",
     "relay:register": "node tools/relay-register.mjs",
     "relay:e2e": "node tools/relay-live-e2e.mjs",
-    "registry:sign": "node tools/registry-sign.mjs"
+    "registry:sign": "node tools/registry-sign.mjs",
+    "vault:e2e": "node tools/pq-vault-devnet-e2e.mjs",
+    "vault:ui-e2e": "node tools/app-vault-ui-e2e.mjs",
+    "vendor:mldsa": "node tools/build-mldsa-vendor.mjs"
+  },
+  "dependencies": {
+    "@noble/post-quantum": "0.7.1"
   }
 }

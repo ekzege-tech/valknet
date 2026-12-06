@@ -13,7 +13,14 @@ const put = (s, marker, value) => { if (!s.includes(marker)) throw new Error('ma
 
 /** relay/relay-core.mjs without `export` keywords, for inlining into the single-file app Worker. */
 export function relayCoreInline() { return rd('relay/relay-core.mjs').replace(/^export /gm, ''); }
-export function buildCore() { return inlineMlkem(rd('app/core.js')); }
+const MLDSA_BEGIN = '// ═══ BEGIN app/vendor/mldsa65.js (inlined by tools/build-app.mjs — do not edit by hand) ═══', MLDSA_END = '// ═══ END app/vendor/mldsa65.js ═══';
+/** Inline the vendored ML-DSA-65 (FIPS 204, @noble/post-quantum) between its markers in app/core.js. */
+export function inlineMldsa(core) {
+  const a = core.indexOf(MLDSA_BEGIN), b = core.indexOf(MLDSA_END);
+  if (a < 0 || b < a) throw new Error('ML-DSA markers not found in app/core.js');
+  return core.slice(0, a) + MLDSA_BEGIN + '\n' + rd('app/vendor/mldsa65.js').trim() + '\n' + core.slice(b);
+}
+export function buildCore() { return inlineMldsa(inlineMlkem(rd('app/core.js'))); }
 export function buildHtml(core = buildCore()) {
   let h = rd('app/index.html');
   for (const part of [core, rd('app/ui.js'), rd('app/vendor/qrcode.js')]) if (/<\/script/i.test(part)) throw new Error('</script> inside inlined JS');

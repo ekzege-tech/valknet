@@ -100,3 +100,16 @@ CLI: `valknet pq-address --key me.json`, `valknet encrypt --to valk-pq:…` (PQ 
 `valknet stealth meta --pq`, `valknet stealth create --to valk-stealth-pq:… --via valk-pq:…`.
 
 Обратная совместимость: v1 API (`encrypt`/`openPacket`, `valk:`, `ᚹᚨᛚᚲ`, `ᛚᚢᚲ`, `valk-stealth:`) не изменён, все прежние тесты проходят.
+
+## Update 2026-12-06: quantum vault + hybrid signatures
+
+- **Funds:** stealth VALK can now land in a WinterWallet PDA guarded by Winternitz one-time signatures (SHA-256) instead of a
+  one-time Ed25519 address. Spending needs a hash-based signature verified on-chain; the PDA has no private key. Default in the app.
+- **Sender authentication:** every chat/cheque envelope carries a hybrid Ed25519 + ML-DSA-65 (FIPS 204) signature over
+  sender key ‖ recipient key ‖ body; the signing key is pinned on first use, and safety runes v2 cover both parties' signing keys.
+  The earlier note that sender authentication is static X25519 only is superseded for the app.
+- **Relay registry:** signed with Ed25519 + ML-DSA-65; the app pins the ML-DSA key hash.
+- **Still Ed25519:** regular wallets, fee payers, classic stealth addresses, relay receipts — Solana L1 verifies only Ed25519.
+
+Full design, key schedule, devnet transactions and limits: [`PQ_VAULT.md`](PQ_VAULT.md).
+

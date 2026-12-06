@@ -6,7 +6,7 @@
 [![Tests](https://github.com/ekzege-tech/valknet/actions/workflows/test.yml/badge.svg)](https://github.com/ekzege-tech/valknet/actions/workflows/test.yml)
 [![Telegram](https://img.shields.io/badge/Telegram-valknet-2CA5E0?logo=telegram)](https://t.me/valknet)
 
-A non-custodial browser app: hybrid **X25519 + ML-KEM-768** (NIST FIPS 203) messaging, Token-2022 stealth transfers to one-time addresses, and a self-hostable relay network. Open source, no phone number, no email, no account. **Test tokens only.**
+A non-custodial browser app: hybrid **X25519 + ML-KEM-768** (NIST FIPS 203) messaging signed with hybrid **Ed25519 + ML-DSA-65** (FIPS 204), Token-2022 stealth transfers that can land in a **quantum vault** guarded by hash-based Winternitz signatures, and a self-hostable relay network. Open source, no phone number, no email, no account. **Test tokens only.**
 
 This is a public **devnet alpha** — not a mainnet product, not a token sale, and not audited.
 
@@ -16,15 +16,27 @@ This is a public **devnet alpha** — not a mainnet product, not a token sale, a
   <img src="docs/readme-hero.jpg" alt="ValkNet app on Solana devnet: welcome screen, practice wallet with test VALK, and an encrypted chat" width="900">
 </p>
 
+## What is and isn't quantum-safe
+
+| | |
+|---|---|
+| ✅ Messages, cheques, onion layers | hybrid X25519 + ML-KEM-768 encryption |
+| ✅ Who sent a message or cheque | hybrid Ed25519 + ML-DSA-65 signature on every envelope; key pinned on first use, covered by safety runes v2 |
+| ✅ Stealth VALK in the **ᛟ quantum vault** (default in the app) | held by a [WinterWallet](https://github.com/blueshift-gg/winterwallet) PDA with no private key; every withdrawal needs a one-time Winternitz (SHA-256) signature verified on-chain — [`PQ_VAULT.md`](PQ_VAULT.md), live devnet transactions included |
+| ✅ Relay registry | hybrid Ed25519 + ML-DSA-65 |
+| ❌ Your regular wallet, fee payers, classic (non-vault) stealth payments | Ed25519, because Solana itself only verifies Ed25519 transaction signatures. Withdrawing from the vault to your wallet puts funds back under Ed25519. |
+
+Nothing here is audited; it is a devnet alpha. Details and remaining limits: [`PQ_VAULT.md`](PQ_VAULT.md), [`POST_QUANTUM.md`](POST_QUANTUM.md).
+
 The detailed sections below are in Russian. An English translation of the rest of this README is welcome — see [good first issues](https://github.com/ekzege-tech/valknet/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
 
-Рунически зашифрованная P2P-сеть. Снаружи любой ключ, адрес и пакет выглядит как строка рун (Старший Футарк + 8 рун англосаксонского Футорка), внутри — настоящая современная криптография. **Ноль внешних зависимостей**: только Node.js ≥ 20 (проверено на v24).
+Рунически зашифрованная P2P-сеть. Снаружи любой ключ, адрес и пакет выглядит как строка рун (Старший Футарк + 8 рун англосаксонского Футорка), внутри — настоящая современная криптография. **Одна внешняя зависимость** — `@noble/post-quantum` (ML-DSA-65; в браузерное приложение вшита файлом `app/vendor/mldsa65.js`), остальное — Node.js ≥ 20.19 (проверено на v24).
 
 **⚛ Постквантовый гибрид `X25519 + ML-KEM-768` (NIST FIPS 203)** — сообщения, 4-хоповые луковые слои и стелс-чеки VALK защищены от атак «запиши сейчас, расшифруй потом». ML-KEM-768 — нативный OpenSSL 3.5 в Node 24 и собственная чистая JS-реализация (`src/mlkem768.js`), которая работает прямо в браузере и сверена с OpenSSL байт-в-байт. Подробно: [`POST_QUANTUM.md`](POST_QUANTUM.md).
 
 ```
 cd /workspace/valknet
-npm test                      # 103 теста (юнит + интеграционные), в т.ч. ML-KEM-768 ⇄ OpenSSL
+npm ci && npm test            # 143 теста (юнит + интеграционные), в т.ч. ML-KEM-768 ⇄ OpenSSL, WOTS ⇄ WinterWallet (Rust), ML-DSA-65
 VALKNET_MLKEM=js npm test     # то же на чистом JS ML-KEM-768
 node bin/valknet.js demo      # 4 узла (Odin, Heimdall, Loki, Freya) + VALK + дашборд → http://localhost:7742
 ```
@@ -190,7 +202,7 @@ valknet stealth meta|create|seal|balance|fund|open|claim …   # стелс-пе
 - Первый ретранслятор знает соседа-отправителя (но не может доказать, что тот — автор), последний — соседа-получателя.
 - Слэшинг доверяет жалобе соседа (без криптографического доказательства); леджер в демо — один процесс.
 - Транспорт — HTTP на localhost; для интернета нужен TLS/Noise, NAT traversal, DHT. Аудита не было.
-- PQ-защита покрывает обмен ключами ValkNet; аутентификация отправителя — статический X25519 (подделка потребует квантового взлома в реальном времени); подписи Solana — Ed25519 (L1). PQ-пакеты крупнее (2729 рун против 987).
+- PQ-защита покрывает обмен ключами ValkNet; в приложении каждый конверт подписан гибридно Ed25519 + ML-DSA-65 (ключ закрепляется при первом сообщении, руны безопасности v2). Средства в **квантовом хранилище** (WinterWallet PDA, подписи Винтерница) защищены; обычный кошелёк, плательщик комиссии и классические стелс-адреса — Ed25519 (L1 Solana), не квантово-устойчивы. Подписанные конверты крупнее (~30 КБ). См. [`PQ_VAULT.md`](PQ_VAULT.md).
 
 ## Куда развивать
 1. **Настоящий интернет-P2P**: DHT (Kademlia) для поиска пиров, WebSocket/QUIC-транспорт, NAT traversal (libp2p), bootstrap-узлы.

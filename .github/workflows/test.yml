@@ -16,6 +16,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
+      - name: Install (one dependency: @noble/post-quantum for ML-DSA-65)
+        run: npm ci
       # Ubuntu images may not ship OpenSSL 3.5, so exercise the pure-JS ML-KEM-768
       # that the browser app uses. Locally, `npm test` also compares against OpenSSL
       # when it is available.

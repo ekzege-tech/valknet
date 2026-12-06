@@ -1,6 +1,11 @@
 // ValkNet App core — browser + Node (vm) compatible plain script. Crypto is the same code as playground/index.html,
 // cross-checked against src/*.js by test/app.test.js. Only Uint8Array, BigInt, TextEncoder, crypto.getRandomValues, fetch.
 'use strict';
+// ═══ BEGIN app/vendor/mldsa65.js (inlined by tools/build-app.mjs — do not edit by hand) ═══
+/*! @noble/post-quantum 0.7.1 ml_dsa65 (FIPS 204) — MIT, (c) Paul Miller (paulmillr.com). Bundled by tools/build-mldsa-vendor.mjs. */
+(()=>{var Ve=Object.defineProperty;var Ze=(t,e,n)=>e in t?Ve(t,e,{enumerable:!0,configurable:!0,writable:!0,value:n}):t[e]=n;var Y=(t,e,n)=>Ze(t,typeof e!="symbol"?e+"":e,n);function St(t){return t instanceof Uint8Array||ArrayBuffer.isView(t)&&t.constructor.name==="Uint8Array"&&"BYTES_PER_ELEMENT"in t&&t.BYTES_PER_ELEMENT===1}var Mt=t=>t?`"${t}" `:"";function G(t,e=""){if(typeof t!="number")throw new TypeError(Mt(e)+"expected number, got "+typeof t);if(!Number.isSafeInteger(t)||t<0)throw new RangeError(Mt(e)+"expected integer >= 0, got "+t);return t}function de(t,e=""){if(typeof t!="boolean")throw new TypeError(Mt(e)+"expected boolean, got type="+typeof t);return t}function _(t,e,n=""){if(St(t)&&(e===void 0||t.length===e))return t;e!==void 0&&G(e,"length");let o=St(t),s=e!==void 0?` of length ${e}`:"",r=o?`length=${t.length}`:`type=${typeof t}`,i=Mt(n)+"expected Uint8Array"+s+", got "+r;throw o?new RangeError(i):new TypeError(i)}function he(t){if(typeof t!="function"||typeof t.create!="function")throw new TypeError("expected hash wrapped by utils.createHasher");if(G(t.outputLen),G(t.blockLen),t.outputLen<1||t.blockLen<1)throw new Error("hash blockLen / outputLen must be >= 1")}var qe=(t,e)=>{if(t===null||typeof t!="object"||Array.isArray(t))throw new TypeError((e==="object"?"":`"${e}" `)+"expected object, got type="+typeof t)},ae=(t,e)=>{qe(t,e);let n=Object.getPrototypeOf(t);if(n!==Object.prototype&&n!==null)throw new TypeError(`"${e}" expected plain object`);if(Object.hasOwn(t,"__proto__"))throw new TypeError(`"${e}.__proto__" is not allowed`)};function Pt(t,e=!0){if(t.destroyed)throw new Error("hash was destroyed");if(e&&t.finished)throw new Error("digest() was already called")}function ye(t,e){_(t,void 0,"output");let n=e.outputLen;if(!(t.length>=n))throw new RangeError('"output" expected length >= '+n)}function Ct(t){return new Uint32Array(t.buffer,t.byteOffset,Math.floor(t.byteLength/4))}function Ft(...t){for(let e=0;e<t.length;e++)t[e].fill(0)}var ge=new Uint8Array(new Uint32Array([287454020]).buffer)[0]===68;function We(t){return t<<24&4278190080|t<<8&16711680|t>>>8&65280|t>>>24&255}function Qe(t){for(let e=0;e<t.length;e++)t[e]=We(t[e]);return t}var Kt=ge?t=>t:Qe,Je=typeof Uint8Array.from([]).toHex=="function"&&typeof Uint8Array.fromHex=="function",tn=Array.from({length:256},(t,e)=>e.toString(16).padStart(2,"0"));function xe(t){if(_(t),Je)return t.toHex();let e="";for(let n=0;n<t.length;n++)e+=tn[t[n]];return e}function zt(...t){let e=0;for(let o=0;o<t.length;o++){let s=t[o];_(s),e+=s.length}let n=new Uint8Array(e);for(let o=0,s=0;o<t.length;o++){let r=t[o];n.set(r,s),s+=r.length}return n}function Gt(t,e,n="opts"){return ae(t,"defaults"),e!==void 0&&ae(e,n),Object.assign(Object.create(null),t,e)}function we(t,e={}){if(typeof t!="function")throw new TypeError('"hashCons" expected function, got type='+typeof t);e=Gt({},e,"info");let n=(s,r)=>t(r).update(s).digest(),o=t(void 0);return n.outputLen=o.outputLen,n.blockLen=o.blockLen,n.canXOF=o.canXOF,n.create=s=>t(s),Object.assign(n,e),Object.freeze(n)}function be(t=32){G(t,"bytesLength");let e=typeof globalThis=="object"?globalThis.crypto:null;if(typeof e?.getRandomValues!="function")throw new Error("crypto.getRandomValues must be defined");if(t>65536)throw new RangeError(`"bytesLength" expected <= 65536, got ${t}`);return e.getRandomValues(new Uint8Array(t))}var Dt=t=>({oid:Uint8Array.from([6,9,96,134,72,1,101,3,4,2,t])});/*! noble-curves - MIT License (c) 2022 Paul Miller (paulmillr.com) */function Yt(t,e="object"){if(t===null||typeof t!="object"||Array.isArray(t))throw new TypeError(e==="object"?"expected valid options object":`"${e}" expected object, got type=${typeof t}`);return t}var en=t=>t?`"${t}" `:"";function me(t,e=""){if(typeof t!="boolean")throw new TypeError(en(e)+"expected boolean, got type="+typeof t);return t}function Ee(t,e={},n={},o="object"){Yt(t,o),Yt(e,"fields"),Yt(n,"optFields");function s(i,h,l){let g=o==="object"?`param "${String(i)}"`:`"${o}.${String(i)}"`,L=t[i];if(!Object.hasOwn(t,i)&&(l?L!==void 0:h!=="function"))throw new TypeError(`${g} is invalid: expected own property`);if(l&&L===void 0)return;let b=typeof L;if(b!==h||L===null)throw new TypeError(`${g} is invalid: expected ${h}, got ${b}`)}let r=(i,h)=>Object.entries(i).forEach(([l,g])=>s(l,g,h));r(e,!1),r(n,!0)}var Ut=BigInt(4294967295),Te=BigInt(32);function nn(t,e=!1){return e?{h:Number(t&Ut),l:Number(t>>Te&Ut)}:{h:Number(t>>Te&Ut)|0,l:Number(t&Ut)|0}}function Ae(t,e=!1){let n=t.length,o=new Uint32Array(n),s=new Uint32Array(n);for(let r=0;r<n;r++){let{h:i,l:h}=nn(t[r],e);[o[r],s[r]]=[i,h]}return[o,s]}var on=BigInt(0),Tt=BigInt(1),rn=BigInt(2),sn=BigInt(7),cn=BigInt(256),fn=BigInt(113),Le=[],_e=[],ke=[];for(let t=0,e=Tt,n=1,o=0;t<24;t++){[n,o]=[o,(2*n+3*o)%5],Le.push(2*(5*o+n)),_e.push((t+1)*(t+2)/2%64);let s=on;for(let r=0;r<7;r++)e=(e<<Tt^(e>>sn)*fn)%cn,e&rn&&(s^=Tt<<(Tt<<BigInt(r))-Tt);ke.push(s)}var je=Ae(ke,!0),un=je[0],ln=je[1],pn=(t,e,n)=>t<<n|e>>>32-n,an=(t,e,n)=>e<<n|t>>>32-n,dn=(t,e,n)=>e<<n-32|t>>>64-n,hn=(t,e,n)=>t<<n-32|e>>>64-n,Oe=(t,e,n)=>n>32?dn(t,e,n):pn(t,e,n),Be=(t,e,n)=>n>32?hn(t,e,n):an(t,e,n),Et=new Uint32Array(5*2);function yn(t,e=24){if(!(t instanceof Uint32Array))throw new TypeError('"s" expected Uint32Array(50), got type='+typeof t);if(t.length!==50)throw new RangeError('"s" expected Uint32Array(50), got length='+t.length);if(G(e,"rounds"),e<1||e>24)throw new Error('"rounds" expected integer 1..24');for(let n=24-e;n<24;n++){for(let r=0;r<10;r++)Et[r]=t[r]^t[r+10]^t[r+20]^t[r+30]^t[r+40];for(let r=0;r<10;r+=2){let i=(r+8)%10,h=(r+2)%10,l=Et[h],g=Et[h+1],L=Oe(l,g,1)^Et[i],b=Be(l,g,1)^Et[i+1];for(let I=0;I<50;I+=10)t[r+I]^=L,t[r+I+1]^=b}let o=t[2],s=t[3];for(let r=0;r<24;r++){let i=_e[r],h=Oe(o,s,i),l=Be(o,s,i),g=Le[r];o=t[g],s=t[g+1],t[g]=h,t[g+1]=l}for(let r=0;r<50;r+=10){let i=t[r],h=t[r+1],l=t[r+2],g=t[r+3];t[r]^=~t[r+2]&t[r+4],t[r+1]^=~t[r+3]&t[r+5],t[r+2]^=~t[r+4]&t[r+6],t[r+3]^=~t[r+5]&t[r+7],t[r+4]^=~t[r+6]&t[r+8],t[r+5]^=~t[r+7]&t[r+9],t[r+6]^=~t[r+8]&i,t[r+7]^=~t[r+9]&h,t[r+8]^=~i&l,t[r+9]^=~h&g}t[0]^=un[n],t[1]^=ln[n]}Ft(Et)}var vt=class t{constructor(e,n,o,s=!1,r=24){Y(this,"state");Y(this,"pos",0);Y(this,"posOut",0);Y(this,"finished",!1);Y(this,"state32");Y(this,"destroyed",!1);Y(this,"blockLen");Y(this,"suffix");Y(this,"outputLen");Y(this,"canXOF");Y(this,"enableXOF",!1);Y(this,"rounds");if(G(e,"blockLen"),G(n,"suffix"),G(r,"rounds"),de(s,"enableXOF"),this.blockLen=e,this.suffix=n,this.outputLen=o,this.enableXOF=s,this.canXOF=s,this.rounds=r,G(o,"outputLen"),!(0<e&&e<200))throw new Error('"blockLen" must be 1..199');this.state=new Uint8Array(200),this.state32=Ct(this.state)}clone(){return this._cloneInto()}keccak(){Kt(this.state32),yn(this.state32,this.rounds),Kt(this.state32),this.posOut=0,this.pos=0}update(e){Pt(this),_(e);let{blockLen:n,state:o,state32:s}=this,r=e.length,i=n%4===0&&e.byteOffset%4===0,h=n/4,l=i&&r>=n?Ct(e):void 0;for(let g=0;g<r;){if(l!==void 0&&this.pos===0&&g%4===0&&r-g>=n){for(let b=0,I=g/4;b<h;b++)s[b]^=l[I+b];g+=n,this.pos=n,this.keccak();continue}let L=Math.min(n-this.pos,r-g);for(let b=0;b<L;b++)o[this.pos++]^=e[g++];this.pos===n&&this.keccak()}return this}finish(){if(this.finished)return;this.finished=!0;let{state:e,suffix:n,pos:o,blockLen:s}=this;e[o]^=n,n&128&&o===s-1&&this.keccak(),e[s-1]^=128,this.keccak()}writeInto(e){Pt(this,!1),_(e),this.finish();let n=this.state,{blockLen:o}=this;for(let s=0,r=e.length;s<r;){this.posOut>=o&&this.keccak();let i=Math.min(o-this.posOut,r-s);e.set(n.subarray(this.posOut,this.posOut+i),s),this.posOut+=i,s+=i}return e}xofInto(e){if(!this.enableXOF)throw new Error("XOF is not enabled");return this.writeInto(e)}xof(e){return G(e),this.xofInto(new Uint8Array(e))}digestInto(e){if(ye(e,this),this.finished)throw new Error("digest() was already called");this.writeInto(e.length===this.outputLen?e:e.subarray(0,this.outputLen)),this.destroy()}digest(){let e=new Uint8Array(this.outputLen);return this.digestInto(e),e}destroy(){this.destroyed=!0,Ft(this.state)}_cloneInto(e){let{blockLen:n,suffix:o,outputLen:s,rounds:r,enableXOF:i}=this;return e||(e=new t(n,o,s,i,r)),e.blockLen=n,e.state32.set(this.state32),e.pos=this.pos,e.posOut=this.posOut,e.finished=this.finished,e.rounds=r,e.suffix=o,e.outputLen=s,e.enableXOF=i,e.canXOF=this.canXOF,e.destroyed=this.destroyed,e}};var Ie=(t,e,n,o={})=>we((s={})=>(s=Gt({},s),new vt(e,t,s.dkLen===void 0?n:s.dkLen,!0)),o),Se=Ie(31,168,16,Dt(11)),D=Ie(31,136,32,Dt(12));function At(t,e="n"){if(typeof t!="number")throw new TypeError(`wrong u32 integer "${e}": expected number, got type=${typeof t}`);if(!Number.isSafeInteger(t)||t<0||t>4294967295)throw new RangeError(`wrong u32 integer "${e}": expected 0..4294967295, got ${t}`);return t}function Ue(t){return At(t,"x"),(t&t-1)===0&&t!==0}function Xt(t,e){if(At(t),typeof e!="number")throw new TypeError('"bits" expected number, got type='+typeof e);if(!Number.isSafeInteger(e)||e<0||e>32)throw new Error(`expected integer 0 <= bits <= 32, got ${e}`);let n=0;for(let o=0;o<e;o++,t>>>=1)n=n<<1|t&1;return n>>>0}function $e(t){return At(t),31-Math.clz32(t)}function Me(t){if(!t||typeof t!="object"||typeof t.length!="number")throw new TypeError('"values" expected array-like, got type='+typeof t);let e=t.length;if(!Ue(e))throw new Error("expected positive power-of-two length, got "+e);let n=$e(e);for(let o=0;o<e;o++){let s=Xt(o,n);if(o<s){let r=t[o];t[o]=t[s],t[s]=r}}return t}var Vt=(t,e)=>{Ee(e,{N:"number",roots:"object",dit:"boolean"},{invertButterflies:"boolean",skipStages:"number",brp:"boolean"},"coreOpts");let{N:n,roots:o,dit:s,invertButterflies:r=!1,skipStages:i=0,brp:h=!0}=e;At(n,"coreOpts.N");let l=$e(n);if(!Ue(n))throw new Error("FFT: Polynomial size should be power of two");At(i,"coreOpts.skipStages");let g=l===0?0:l-1;if(i>g)throw new Error(`FFT: wrong skipStages: expected 0 <= skipStages <= ${g}`);if(o.length!==n)throw new Error(`FFT: wrong roots length: expected ${n}, got ${o.length}`);let L=s!==r;return b=>{if(b.length!==n)throw new Error("FFT: wrong Polynomial length");s&&h&&Me(b);for(let I=0,lt=1;I<l-i;I++){let J=s?I+1+i:l-I,tt=1<<J,et=tt>>1,bt=n>>J;for(let pt=0;pt<n;pt+=tt)for(let d=0,w=lt++;d<et;d++){let B=r?s?n-w:w:d*bt,X=pt+d,K=pt+d+et,S=o[B],z=b[K],R=b[X];if(L){let F=t.mul(z,S);b[X]=t.add(R,F),b[K]=t.sub(R,F)}else r?(b[X]=t.add(z,R),b[K]=t.mul(t.sub(z,R),S)):(b[X]=t.add(R,z),b[K]=t.mul(t.sub(R,z),S))}}return!s&&h&&Me(b),b}};/*! noble-post-quantum - MIT License (c) 2024 Paul Miller (paulmillr.com) */var ct=_;var Zt=be;function gn(t,e,n=()=>{}){if(!Array.isArray(t))throw new TypeError(`"${e}" expected array, got type=${typeof t}`);for(let o=0;o<t.length;o++)n(t[o],`${e}[${o}]`);return t}function xn(t,e="object"){if(t===null||typeof t!="object"||Array.isArray(t))throw new TypeError(e==="object"?"expected valid options object":`"${e}" expected object, got type=${typeof t}`);return t}function qt(t,e){if(t=_(t),e=_(e),t.length!==e.length)return!1;let n=0;for(let o=0;o<t.length;o++)n|=t[o]^e[o];return n===0}function wn(t){if(St(t))throw new TypeError('"opts" expected object, got Uint8Array');xn(t,"opts");let e=Object.getPrototypeOf(t);if(e!==null&&e!==Object.prototype)throw new TypeError('"opts" expected a plain object')}var bn=Object.freeze(["context"]),mn=Object.freeze(["context","extraEntropy"]);function $t(t,e){wn(t);let n=Object.assign(Object.create(null),t);for(let[o,s]of Object.entries(n))if(s!==void 0&&!e.includes(o))throw new TypeError('unexpected option "'+String(o)+'"; expected one of: '+e.join(", "));return Object.freeze(n)}function Wt(t,e=bn){let n=$t(t,e);return n.context!==void 0&&_(n.context,void 0,"opts.context"),n}function Rt(t,e=mn){let n=$t(t,e);return n.context!==void 0&&_(n.context,void 0,"opts.context"),n.extraEntropy!==!1&&n.extraEntropy!==void 0&&_(n.extraEntropy,void 0,"opts.extraEntropy"),n}function Ot(t,...e){let n=s=>typeof s=="number"?s:s.bytesLen,o=e.reduce((s,r)=>s+n(r),0);return{bytesLen:o,encode:s=>{let r=new Uint8Array(o);for(let i=0,h=0;i<e.length;i++){let l=e[i],g=n(l),L=typeof l=="number"?s[i]:l.encode(s[i]);_(L,g,t),r.set(L,h),typeof l!="number"&&L.fill(0),h+=g}return r},decode:s=>{_(s,o,t);let r=[];for(let i of e){let h=n(i),l=s.subarray(0,h);r.push(typeof i=="number"?l:i.decode(l)),s=s.subarray(h)}return r}}}function xt(t,e){let n=t,o=e*n.bytesLen;return{bytesLen:o,encode:s=>{let r=gn(s,"u");if(r.length!==e)throw new RangeError(`vecCoder.encode: wrong length=${r.length}. Expected: ${e}`);let i=new Uint8Array(o);for(let h=0,l=0;h<r.length;h++){let g=n.encode(r[h]);i.set(g,l),g.fill(0),l+=g.length}return i},decode:s=>{_(s,o);let r=[];for(let i=0;i<s.length;i+=n.bytesLen)r.push(n.decode(s.subarray(i,i+n.bytesLen)));return r}}}function $(...t){for(let e of t)if(Array.isArray(e))for(let n of e)n.fill(0);else e.fill(0)}function Qt(t){if(G(t,"bits"),t>32)throw new RangeError('"bits" expected <= 32, got '+t);return t===32?4294967295:~(-1<<t)>>>0}var Re=Uint8Array.of();function Jt(t,e=Re){if(_(t,void 0,"msg"),_(e,void 0,"ctx"),e.length>255)throw new RangeError("context should be 255 bytes or less");return zt(new Uint8Array([0,e.length]),e,t)}var En=Uint8Array.from([6,9,96,134,72,1,101,3,4,2]),Tn={"060960864801650304020b":32,"060960864801650304020c":64};function te(t,e=0){if(typeof t!="function"||typeof t.create!="function")throw new TypeError('"hash" expected hash function, got type='+typeof t);he(t),G(e,"requiredStrength");let n=t.oid;if(_(n,void 0,"hash.oid"),!qt(n.subarray(0,10),En))throw new Error('"hash.oid" is invalid: expected NIST hash');let o=Tn[xe(n)];if(o!==void 0&&t.outputLen!==o)throw new Error("Pre-hash XOF output length must be "+o+" bytes for this OID, got: "+t.outputLen);let s=t.outputLen*8/2;if(e>s)throw new Error("Pre-hash security strength too low: "+s+", required: "+e)}function ee(t,e,n=Re){if(te(t),_(e,void 0,"msg"),_(n,void 0,"ctx"),n.length>255)throw new RangeError("context should be 255 bytes or less");let o=t(e);return zt(new Uint8Array([1,n.length]),n,t.oid,o)}/*! noble-post-quantum - MIT License (c) 2024 Paul Miller (paulmillr.com) */var Ne=t=>{let{newPoly:e,N:n,Q:o,F:s,ROOT_OF_UNITY:r,brvBits:i,isKyber:h}=t,l=(d,w=o)=>{let B=d%w|0;return(B>=0?B|0:w+B|0)|0},g=(d,w=o)=>{let B=l(d,w)|0;return(B>w>>1?B-w|0:B)|0};function L(){let d=e(n);for(let w=0;w<n;w++){let B=Xt(w,i),X=BigInt(r)**BigInt(B)%BigInt(o);d[w]=Number(X)|0}return d}let b=L(),I=d=>{throw new Error("not implemented")},lt=h?{add:(d,w)=>{let B=d+w|0;return B>=o?B-o|0:B},sub:(d,w)=>{let B=d-w|0;return B<0?B+o|0:B},mul:(d,w)=>l((d|0)*(w|0))|0,inv:I}:{add:(d,w)=>l((d|0)+(w|0))|0,sub:(d,w)=>l((d|0)-(w|0))|0,mul:(d,w)=>l((d|0)*(w|0))|0,inv:I},J={N:n,roots:b,invertButterflies:!0,skipStages:h?1:0,brp:!1},tt=Vt(lt,{dit:!1,...J}),et=Vt(lt,{dit:!0,...J}),bt={encode:d=>tt(d),decode:d=>{et(d);for(let w=0;w<d.length;w++)d[w]=l(s*d[w]);return d}};return{mod:l,smod:g,nttZetas:b,NTT:{encode:d=>bt.encode(d),decode:d=>bt.decode(d)},bitsCoder:(d,w)=>{for(let K=0,S=0;K<n;K++)S+=d,S>32&&Qt(S),S%=8;let B=Qt(d),X=d*(n/8);return{bytesLen:X,encode:K=>{let S=K,z=new Uint8Array(X);for(let R=0,F=0,nt=0,_t=0;R<S.length;R++)for(F|=(w.encode(S[R])&B)<<nt,nt+=d;nt>=8;nt-=8,F>>=8)z[_t++]=F&255;return z},decode:K=>{let S=e(n);for(let z=0,R=0,F=0,nt=0;z<K.length;z++)for(R|=K[z]<<F,F+=8;F>=d;F-=d,R>>=d)S[nt++]=w.decode(R&B);return S}}}}},He=t=>(e,n)=>{n||(n=t.blockLen);let o=new Uint8Array(e.length+2);o.set(e);let s=e.length,r=new Uint8Array(n),i=t.create({}),h=0,l=0;return{stats:()=>({calls:h,xofs:l}),get:(g,L)=>(o[s+0]=g,o[s+1]=L,i.destroy(),i=t.create({}).update(o),h++,()=>(l++,i.xofInto(r))),clean:()=>{i.destroy(),$(r,o)}}},Pe=He(Se),Ce=He(D);/*! noble-post-quantum - MIT License (c) 2024 Paul Miller (paulmillr.com) */var Fe=Object.freeze(["extraEntropy","externalMu"]),An=Object.freeze(["externalMu"]);function Ke(t,e){let n=$t(t,e);return n.externalMu!==void 0&&me(n.externalMu,"opts.externalMu"),n}var O=256,ut=8380417,On=1753,Bn=8347681,wt=13,ne=Math.floor((ut-1)/88)|0,oe=Math.floor((ut-1)/32)|0,Ln=Object.freeze({2:Object.freeze({K:4,L:4,D:wt,GAMMA1:2**17,GAMMA2:ne,TAU:39,ETA:2,OMEGA:80}),3:Object.freeze({K:6,L:5,D:wt,GAMMA1:2**19,GAMMA2:oe,TAU:49,ETA:4,OMEGA:55}),5:Object.freeze({K:8,L:7,D:wt,GAMMA1:2**19,GAMMA2:oe,TAU:60,ETA:2,OMEGA:75})}),v=t=>new Int32Array(t),E=Ne({N:O,Q:ut,F:Bn,ROOT_OF_UNITY:On,newPoly:v,isKyber:!1,brvBits:8}),ze=t=>t,Bt=(t,e=ze,n=ze)=>E.bitsCoder(t,{encode:o=>e(n(o)),decode:o=>n(e(o))}),it=(t,e)=>{let n=t,o=e;for(let s=0;s<n.length;s++)n[s]=E.mod(n[s]+o[s]);return n},Ge=(t,e)=>{let n=t,o=e;for(let s=0;s<n.length;s++)n[s]=E.mod(n[s]-o[s]);return n},_n=t=>{let e=t;for(let n=0;n<O;n++)e[n]<<=wt;return e},Lt=(t,e)=>{let n=t;for(let o=0;o<O;o++)if(Math.abs(E.smod(n[o]))>=e)return!0;return!1},ft=(t,e)=>{let n=t,o=e,s=v(O);for(let r=0;r<n.length;r++)s[r]=E.mod(n[r]*o[r]);return s};function Nt(t){let e=t,n=v(O);for(let o=0;o<O;){let s=e();if(s.length%3)throw new Error("RejNTTPoly: unaligned block");for(let r=0;o<O&&r<=s.length-3;r+=3){let i=(s[r+0]|s[r+1]<<8|s[r+2]<<16)&8388607;i<ut&&(n[o++]=i)}}return n}function kn(t){let e=t,{K:n,L:o,GAMMA1:s,GAMMA2:r,TAU:i,ETA:h,OMEGA:l}=e,{CRH_BYTES:g,TR_BYTES:L,C_TILDE_BYTES:b,XOF128:I,XOF256:lt,securityLevel:J}=e;if(![2,4].includes(h))throw new Error("Wrong ETA");if(![1<<17,1<<19].includes(s))throw new Error("Wrong GAMMA1");if(![ne,oe].includes(r))throw new Error("Wrong GAMMA2");let tt=i*h,et=c=>{let p=E.mod(c),f=E.smod(p,2*r)|0;return p-f===ut-1?{r1:0,r0:f-1|0}:{r1:Math.floor((p-f)/(2*r))|0,r0:f}},bt=c=>et(c).r1,pt=c=>et(c).r0,d=(c,p)=>c<=r||c>ut-r||c===ut-r&&p===0?0:1,w=Math.floor((ut-1)/(2*r)),B=(c,p)=>{let{r1:f,r0:u}=et(p);return c===1?u>0?E.mod(f+1,w)|0:E.mod(f-1,w)|0:f|0},X=c=>{let p=E.mod(c),f=E.smod(p,2**wt)|0;return{r1:Math.floor((p-f)/2**wt)|0,r0:f}},K={bytesLen:l+n,encode:c=>{let p=c;if(p===!1)throw new Error("hint.encode: hint is false");let f=new Uint8Array(l+n);for(let u=0,a=0;u<n;u++){for(let y=0;y<O;y++)p[u][y]!==0&&(f[a++]=y);f[l+u]=a}return f},decode:c=>{let p=[],f=0;for(let u=0;u<n;u++){let a=v(O);if(c[l+u]<f||c[l+u]>l)return!1;for(let y=f;y<c[l+u];y++){if(y>f&&c[y]<=c[y-1])return!1;a[c[y]]=1}f=c[l+u],p.push(a)}for(let u=f;u<l;u++)if(c[u]!==0)return!1;return p}},S=Bt(h===2?3:4,c=>h-c,c=>{if(!(-h<=c&&c<=h))throw new Error(`malformed key s1/s3 ${c} outside of ETA range [${-h}, ${h}]`);return c}),z=Bt(13,c=>(1<<wt-1)-c),R=Bt(10),F=Bt(s===1<<17?18:20,c=>E.smod(s-c)),nt=Bt(r===ne?6:4),_t=xt(nt,n),kt=Ot("publicKey",32,xt(R,n)),jt=Ot("secretKey",32,32,L,xt(S,o),xt(S,n),xt(z,n)),It=Ot("signature",b,xt(F,o),K),re=h===2?c=>c<15?2-c%5:!1:c=>c<9?4-c:!1;function se(c){let p=c,f=v(O);for(let u=0;u<O;){let a=p();for(let y=0;u<O&&y<a.length;y+=1){let m=re(a[y]&15),k=re(a[y]>>4&15);m!==!1&&(f[u++]=m),u<O&&k!==!1&&(f[u++]=k)}}return f}let ce=c=>{let p=v(O),f=D.create({}).update(c),u=new Uint8Array(D.blockLen);f.xofInto(u);let a=u.slice(0,8);for(let y=O-i,m=8,k=0,N=0;y<O;y++){let H=y+1;for(;H>y;)H=u[m++],!(m<D.blockLen)&&(f.xofInto(u),m=0);p[y]=p[H],p[H]=1-((a[k]>>N++&1)<<1),N>=8&&(k++,N=0)}return p},ie=c=>{let p=c,f=v(O),u=v(O);for(let a=0;a<p.length;a++){let{r0:y,r1:m}=X(p[a]);f[a]=y,u[a]=m}return{r0:f,r1:u}},Ye=(c,p)=>{let f=c,u=p;for(let a=0;a<O;a++)f[a]=B(u[a],f[a]);return f},ve=(c,p)=>{let f=c,u=p,a=v(O),y=0;for(let m=0;m<O;m++){let k=d(f[m],u[m]);a[m]=k,y+=k}return{v:a,cnt:y}},fe=32,ue=Ot("seed",32,64,32),V=Object.freeze({info:Object.freeze({type:"internal-ml-dsa"}),lengths:Object.freeze({secretKey:jt.bytesLen,publicKey:kt.bytesLen,seed:32,signature:It.bytesLen,signRand:fe}),keygen:c=>{let p=new Uint8Array(34),f=c===void 0;f&&(c=Zt(32)),ct(c,32,"seed"),p.set(c),f&&$(c),p[32]=n,p[33]=o;let[u,a,y]=ue.decode(D(p,{dkLen:ue.bytesLen})),m=lt(a),k=[];for(let x=0;x<o;x++)k.push(se(m.get(x&255,x>>8&255)));let N=[];for(let x=o;x<o+n;x++)N.push(se(m.get(x&255,x>>8&255)));let H=k.map(x=>E.NTT.encode(x.slice())),P=[],C=[],q=I(u),M=v(O);for(let x=0;x<n;x++){$(M);for(let j=0;j<o;j++){let U=Nt(q.get(j,x));it(M,ft(U,H[j]))}E.NTT.decode(M);let{r0:dt,r1:T}=ie(it(M,N[x]));P.push(dt),C.push(T)}let Z=kt.encode([u,C]),ot=D(Z,{dkLen:L}),at=jt.encode([u,y,ot,k,N,P]);return q.clean(),m.clean(),$(u,a,y,k,N,H,M,P,C,ot,p),{publicKey:Z,secretKey:at}},getPublicKey:c=>{let[p,f,u,a,y,m]=jt.decode(c),k=I(p),N=a.map(C=>E.NTT.encode(C.slice())),H=[],P=v(O);for(let C=0;C<n;C++){P.fill(0);for(let M=0;M<o;M++){let Z=Nt(k.get(M,C));it(P,ft(Z,N[M]))}E.NTT.decode(P),it(P,y[C]);let{r1:q}=ie(P);H.push(q)}return k.clean(),$(P,N,m,a,y),kt.encode([p,H])},sign:(c,p,f={})=>{f=Rt(f,Fe),f=Ke(f,Fe);let{extraEntropy:u,externalMu:a=!1}=f;a&&ct(c,g,"mu");let y=u===!1||u===void 0,m=u===!1?new Uint8Array(32):u===void 0?Zt(fe):u;ct(m,32,"extraEntropy");let k=(()=>{try{return jt.decode(p)}catch(T){throw y&&$(m),T}})(),[N,H,P,C,q,M]=k,Z=[],ot=I(N);for(let T=0;T<n;T++){let j=[];for(let U=0;U<o;U++)j.push(Nt(ot.get(U,T)));Z.push(j)}ot.clean();for(let T=0;T<o;T++)E.NTT.encode(C[T]);for(let T=0;T<n;T++)E.NTT.encode(q[T]),E.NTT.encode(M[T]);let at=a?c:D.create({dkLen:g}).update(P).update(c).digest(),x=D.create({dkLen:g}).update(H).update(m).update(at).digest();y&&$(m),ct(x,g);let dt=lt(x,F.bytesLen);t:for(let T=0;;){let j=[];for(let A=0;A<o;A++,T++)j.push(F.decode(dt.get(T&255,T>>8)()));let U=j.map(A=>E.NTT.encode(A.slice())),W=[];for(let A=0;A<n;A++){let gt=v(O);for(let Q=0;Q<o;Q++)it(gt,ft(Z[A][Q],U[Q]));E.NTT.decode(gt),W.push(gt)}let ht=W.map(A=>A.map(bt)),yt=D.create({dkLen:b}).update(at).update(_t.encode(ht)).digest(),rt=E.NTT.encode(ce(yt)),st=C.map(A=>ft(A,rt));for(let A=0;A<o;A++)if(it(E.NTT.decode(st[A]),j[A]),Lt(st[A],s-tt)){$(yt,st,rt,ht,W,U,j);continue t}let le=0,mt=[];for(let A=0;A<n;A++){let gt=E.NTT.decode(ft(q[A],rt)),Q=Ge(W[A],gt).map(pt);if(Lt(Q,r-tt)){$(yt,st,rt,ht,W,U,j,mt,gt,Q);continue t}let Ht=E.NTT.decode(ft(M[A],rt));if(Lt(Ht,r)){$(yt,st,rt,ht,W,U,j,mt,gt,Q,Ht);continue t}it(Q,Ht);let pe=ve(Q,ht[A]);mt.push(pe.v),le+=pe.cnt}if(le>l){$(yt,st,rt,ht,W,U,j,mt);continue}dt.clean();let Xe=It.encode([yt,st,mt]);return $(yt,st,mt,rt,ht,W,U,j,x,C,q,M,...Z),a||$(at),Xe}throw new Error("Unreachable code path reached, report this error")},verify:(c,p,f,u={})=>{u=Ke(u,An);let{externalMu:a=!1}=u;a&&ct(p,g,"mu");let[y,m]=kt.decode(f),k=D(f,{dkLen:L});if(c.length!==It.bytesLen)return!1;let[N,H,P]=It.decode(c);if(P===!1)return!1;for(let x=0;x<o;x++)if(Lt(H[x],s-tt))return!1;let C=a?p:D.create({dkLen:g}).update(k).update(p).digest(),q=E.NTT.encode(ce(N)),M=H.map(x=>x.slice());for(let x=0;x<o;x++)E.NTT.encode(M[x]);let Z=[],ot=I(y);for(let x=0;x<n;x++){let dt=ft(E.NTT.encode(_n(m[x])),q),T=v(O);for(let U=0;U<o;U++){let W=Nt(ot.get(U,x));it(T,ft(W,M[U]))}let j=E.NTT.decode(Ge(T,dt));Z.push(Ye(j,P[x]))}ot.clean();let at=D.create({dkLen:b}).update(C).update(_t.encode(Z)).digest();for(let x of P)if(!(x.reduce((T,j)=>T+j,0)<=l))return!1;for(let x of H)if(Lt(x,s-tt))return!1;return qt(N,at)}});return Object.freeze({info:Object.freeze({type:"ml-dsa"}),internal:V,securityLevel:J,keygen:V.keygen,lengths:V.lengths,getPublicKey:V.getPublicKey,sign:(c,p,f={})=>{f=Rt(f);let u=Jt(c,f.context),a=V.sign(u,p,{extraEntropy:f.extraEntropy,externalMu:!1});return $(u),a},verify:(c,p,f,u={})=>(u=Wt(u),ct(c,void 0,"signature"),V.verify(c,Jt(p,u.context),f,{externalMu:!1})),prehash:c=>{te(c,J);let p=c;return Object.freeze({info:Object.freeze({type:"hashml-dsa"}),securityLevel:J,lengths:V.lengths,keygen:V.keygen,getPublicKey:V.getPublicKey,sign:(f,u,a={})=>{a=Rt(a);let y=ee(p,f,a.context),m=V.sign(y,u,{extraEntropy:a.extraEntropy,externalMu:!1});return $(y),m},verify:(f,u,a,y={})=>(y=Wt(y),ct(f,void 0,"signature"),V.verify(f,ee(p,u,y.context),a,{externalMu:!1}))})}})}var De=kn({...Ln[3],CRH_BYTES:64,TR_BYTES:64,C_TILDE_BYTES:48,XOF128:Pe,XOF256:Ce,securityLevel:192});globalThis.NOBLE_MLDSA65=De;})();
+// ═══ END app/vendor/mldsa65.js ═══
+const MLDSA = globalThis.NOBLE_MLDSA65;
 // ───────────────────────── руны (как в src/runes.js) ─────────────────────────
 const ALPHABET = [...'ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗᛚᛜᛞᛟ' + 'ᚪᚫᚣᛠᛡᛢᛣᛤ'];
 const INDEX = new Map(ALPHABET.map((r, i) => [r, i]));
@@ -596,11 +601,11 @@ function parseMetaPQ(m) {
 }
 function stealthCreatePQ(meta) {
   const { route, scan } = parseMetaPQ(meta), h = hybridEnc(scan);
-  return { E: h.E, ct: h.ct, route, pq: true, address: b58enc(edPubFromSeed(hkdf(h.ss, cat(h.E, scan.x), INFO_SEED_PQ, 32))) };
+  return { E: h.E, ct: h.ct, route, pq: true, address: b58enc(edPubFromSeed(hkdf(h.ss, cat(h.E, scan.x), INFO_SEED_PQ, 32))), vseed: hkdf(h.ss, cat(h.E, scan.x), INFO_VAULT, 32) };
 }
 function stealthDerivePQ(sk, E, ct) {
-  const sc = scanOf(sk), seed = hkdf(hybridDec(sc.sk, E, ct), cat(E, sc.pk), INFO_SEED_PQ, 32), pub = edPubFromSeed(seed);
-  return { seed, pub, address: b58enc(pub) };
+  const sc = scanOf(sk), ss = hybridDec(sc.sk, E, ct), seed = hkdf(ss, cat(E, sc.pk), INFO_SEED_PQ, 32), pub = edPubFromSeed(seed);
+  return { seed, pub, address: b58enc(pub), vseed: hkdf(ss, cat(E, sc.pk), INFO_VAULT, 32) };
 }
 const b64u = (b) => { let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const b64uDec = (s) => { s = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); };
@@ -609,8 +614,9 @@ function toBase(ui, dec = 9) {
   return (BigInt(m[1]) * 10n ** BigInt(dec) + BigInt((m[2] || '').padEnd(dec, '0') || '0')).toString();
 }
 function fromBase(b, dec = 9) { const s = BigInt(b).toString().padStart(dec + 1, '0'), f = s.slice(s.length - dec).replace(/0+$/, ''); return s.slice(0, s.length - dec) + (f ? '.' + f : ''); }
-function buildNote({ E, address, mint, amount, memo, sig, ct }) {
-  const text = ct ? JSON.stringify({ v: 2, k: NOTE_KIND_PQ, e: b58enc(E), q: b64u(ct), a: address, m: mint, n: amount, d: 9, x: memo, s: sig || null, c: 'devnet' })
+function buildNote({ E, address, mint, amount, memo, sig, ct, vault }) {
+  if (vault && !ct) throw new Error('vault needs a PQ cheque');
+  const text = ct ? JSON.stringify({ v: 2, k: NOTE_KIND_PQ, e: b58enc(E), q: b64u(ct), a: address, m: mint, n: amount, d: 9, x: memo, s: sig || null, c: 'devnet', ...(vault ? { w: vault } : {}) })
     : JSON.stringify({ v: 1, k: NOTE_KIND, e: b58enc(E), a: address, m: mint, n: amount, d: 9, x: memo, s: sig || null, c: 'devnet' });
   if (enc8.encode(memo).length > MEMO_MAX) throw new Error('memo');
   if (enc8.encode(text).length > (ct ? NOTE_PQ_MAX : NOTE_MAX)) throw new Error('size'); return text;
@@ -622,7 +628,8 @@ function parseNote(text) {
   if (o.m !== 'SOL' && !isSolAddr(o.m)) throw new Error('note');
   if (o.s && b58dec(o.s).length !== 64) throw new Error('note');
   if (!/^\d+$/.test(String(o.n))) throw new Error('note');
-  return { E: b58dec(o.e), address: o.a, mint: o.m, amount: String(o.n), decimals: Number.isInteger(o.d) && o.d >= 0 && o.d <= 18 ? o.d : 9, memo: String(o.x || ''), sig: o.s || null, pq, ct };
+  if (o.w != null && (!pq || !isSolAddr(o.w))) throw new Error('note');
+  return { E: b58dec(o.e), address: o.a, mint: o.m, amount: String(o.n), decimals: Number.isInteger(o.d) && o.d >= 0 && o.d <= 18 ? o.d : 9, memo: String(o.x || ''), sig: o.s || null, pq, ct, vault: o.w || null };
 }
 // луковые слои (как src/onion.js): classic ᛚᚢᚲ (X25519) и PQ ᛩᛚᚢᚲ (X25519 + ML-KEM-768 на каждом слое)
 const OMAGIC = 'ᛚᚢᚲ', PQ_OMAGIC = 'ᛩᛚᚢᚲ', MAXL = 4, SLOT = 320, PHDR = 1 + 32 + 2 + SLOT, STEP = 32 + 16 + PHDR, PQ_STEP = 32 + 1088 + 16 + PHDR;
@@ -808,7 +815,8 @@ async function stealthSend(kp, meta, amountBase, memo = '') {
 function stealthOpenNote(noteText, sk) {
   const n = parseNote(noteText), d = n.pq ? stealthDerivePQ(sk, n.E, n.ct) : stealthDerive(sk, n.E);
   if (d.address !== n.address) throw new Error('cheque is not for this identity');
-  return { note: n, keypair: edKeypair(d.seed) };
+  if (n.vault && vaultOf(d.vseed).address !== n.vault) throw new Error('cheque vault is not for this identity');
+  return { note: n, keypair: edKeypair(d.seed), vseed: d.vseed || null };
 }
 /** Sweep a one-time address into dest (token first, account closed, then the SOL remainder). Fees paid by the one-time "gas". */
 async function stealthClaim(oneKp, dest, mint = APP.mint) {
@@ -823,6 +831,154 @@ async function stealthClaim(oneKp, dest, mint = APP.mint) {
   if (out > 0n) txs.push({ kind: 'sol', signature: await sendIxs(oneKp, [IX.systemTransfer(oneKp.address, dest, out)]) });
   if (!txs.length) throw new Error('nothing to claim');
   return txs;
+}
+
+// ── PQ vault: stealth VALK behind Winternitz one-time signatures (hash-based, quantum-resistant) ──
+// On-chain verifier: Blueshift's open-source WinterWallet program (MIT, github.com/blueshift-gg/winterwallet), deployed at the
+// same address on devnet and mainnet. Funds sit in a PDA = ["winterwallet", id] with no Ed25519 private key at all; every spend
+// must carry a WOTS signature (SHA-256, 22 message bytes + 2 checksum chains, w = 256) and rotates the PDA to a fresh key root.
+// Key schedule (ours): vaultSeed = HKDF(hybrid X25519+ML-KEM shared secret, E ‖ scanX, "valknet/stealth/pq/v3/wots-vault").
+//   position 0 → wallet id (Initialize), position 1 → claim key (the sender knows positions 0–1, like any stealth seed),
+//   position ≥ 2 → owner-only keys from HKDF(identity secret, id, "valknet/vault/v1/owner"); the first claim rotates to them.
+const WINTER_PROGRAM = 'winter5vMwvf51xrSVPTxbAAD6qiSTmPeRTSizMCQCa', COMPUTE_BUDGET = 'ComputeBudget111111111111111111111111111111';
+const WOTS_N = 22, WOTS_T = WOTS_N + 2, WOTS_SIG_LEN = 32 * WOTS_T, VAULT_ACCOUNT_LEN = 65, VAULT_MAX_POS = 64;
+const W_INIT = enc8.encode('WINTERWALLET_INITIALIZE'), W_ADV = enc8.encode('WINTERWALLET_ADVANCE'), W_SEED = enc8.encode('winterwallet');
+const INFO_VAULT = enc8.encode('valknet/stealth/pq/v3/wots-vault'), INFO_VOWNER = enc8.encode('valknet/vault/v1/owner');
+const WOTS_SCALAR_TAG = enc8.encode('valknet/wots/v1/scalar'), VAULT_POS_TAG = enc8.encode('valknet/vault/v1/pos');
+// SOL "gas" on the cheque's one-time key (fee payer for the claim; it never holds VALK): enough to create the recipient's
+// Token-2022 account (≈0.00207 SOL rent) + fees. Paying yourself needs only fees (your wallet already has the account and pays as fallback).
+const VAULT_GAS_LAMPORTS = 2100000n, VAULT_GAS_SELF = 500000n, TOKEN22_ATA_RENT = 2074080n; // rent of a 170-byte Token-2022 account
+const VAULT_INIT_CU = 1000000, VAULT_ADVANCE_CU = 1000000; // measured on devnet: ~430k (Initialize), ~270–460k (Advance)
+const u32be = (n) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n); return b; };
+const u16le = (n) => Uint8Array.of(n & 255, (n >> 8) & 255);
+function wotsChain(x, n) { let c = x; for (let i = 0; i < n; i++) c = sha256(c); return c; }
+/** Merkle root of the 24 WOTS public scalars (leaf tag 0x00, node tag 0x01, rightmost self-duplication) — same as winterwallet-core. */
+function wotsMerklize(leaves) {
+  const stack = [], levels = [];
+  for (const leaf of leaves) {
+    let h = sha256(cat(Uint8Array.of(0), leaf)), level = 0;
+    while (stack.length && levels[levels.length - 1] === level) { h = sha256(cat(Uint8Array.of(1), stack.pop(), h)); levels.pop(); level++; }
+    stack.push(h); levels.push(level);
+  }
+  while (stack.length > 1) {
+    let top = stack.pop(), tl = levels.pop(); const nl = levels[levels.length - 1];
+    while (tl < nl) { top = sha256(cat(Uint8Array.of(1), top, top)); tl++; }
+    const next = stack.pop(); levels.pop(); stack.push(sha256(cat(Uint8Array.of(1), next, top))); levels.push(tl + 1);
+  }
+  return stack[0];
+}
+/** Chain lengths for a message: 22 digest bytes + 2 checksum bytes of Σ(255 − b). */
+function wotsStepsFromDigest(digest) {
+  const h = digest.subarray(0, WOTS_N); let s = 0; for (const b of h) s += 255 - b;
+  return [...h, s >> 8, s & 255];
+}
+const wotsSteps = (parts) => wotsStepsFromDigest(sha256(cat(...parts)));
+/** WOTS keypair from a 32-byte seed: scalar_i = HMAC-SHA256(seed, tag ‖ i), pub_i = SHA-256^255(scalar_i). */
+function wotsKey(seed) {
+  const sk = []; for (let i = 0; i < WOTS_T; i++) sk.push(hmac(seed, cat(WOTS_SCALAR_TAG, Uint8Array.of(i))));
+  const pk = sk.map((s) => wotsChain(s, 255));
+  return { sk, pk, root: wotsMerklize(pk) };
+}
+function wotsSign(key, parts) { const st = wotsSteps(parts); return cat(...key.sk.map((s, i) => wotsChain(s, st[i]))); }
+function wotsRecover(sig, parts, digest = null) {
+  if (!sig || !ArrayBuffer.isView(sig) || sig.length !== WOTS_SIG_LEN) throw new Error('wots signature length');
+  const st = digest ? wotsStepsFromDigest(digest) : wotsSteps(parts); return st.map((n, i) => wotsChain(sig.subarray(32 * i, 32 * i + 32), 255 - n));
+}
+const wotsVerify = (sig, parts, root) => { try { return eq(wotsMerklize(wotsRecover(sig, parts)), root); } catch (_) { return false; } };
+const vaultPosKey = (seed, k) => wotsKey(hmac(seed, cat(VAULT_POS_TAG, u32be(k))));
+const vaultPda = (id) => findPDA([W_SEED, id], WINTER_PROGRAM);
+/** Vault handle from the stealth vault seed (+ the recipient identity secret for owner-only positions). */
+function vaultOf(vseed, sk = null) {
+  const k0 = vaultPosKey(vseed, 0), id = k0.root, address = vaultPda(id);
+  return { seed: vseed, id, address, ata: ataOf(address), owner: sk ? hkdf(Uint8Array.from(sk), id, INFO_VOWNER, 32) : null, _k0: k0 };
+}
+function vaultKeyAt(v, k) {
+  if (k === 0) return v._k0 || vaultPosKey(v.seed, 0);
+  if (k === 1) return vaultPosKey(v.seed, 1);
+  if (!v.owner) throw new Error('owner secret required'); return vaultPosKey(v.owner, k);
+}
+IX.computeLimit = (units) => ({ programId: COMPUTE_BUDGET, keys: [], data: cat(Uint8Array.of(2), Uint8Array.of(units & 255, (units >> 8) & 255, (units >> 16) & 255, (units >>> 24) & 255)) });
+/** Initialize: WOTS(position 0) over "WINTERWALLET_INITIALIZE" proves the id; stores root(position 1). Payer covers rent. */
+function vaultInitIx(payer, v) {
+  const sig = wotsSign(vaultKeyAt(v, 0), [W_INIT]), next = vaultKeyAt(v, 1).root;
+  return { programId: WINTER_PROGRAM, keys: [am(payer, true, true), am(v.address, false, true), am(SYSTEM_PROGRAM, false, false)], data: cat(Uint8Array.of(0), sig, next) };
+}
+/** Token transfer CPI (Transfer, opcode 3) signed by the vault PDA. Works for Token-2022 mints without transfer-fee/hook extensions (VALK). */
+const vaultTokenTransfer = (src, dst, authority, amount, prog = TOKEN22) => ({ programId: prog, keys: [am(src, false, true), am(dst, false, true), am(authority, false, false)], data: cat(Uint8Array.of(3), u64le(amount)) });
+const vaultCloseToken = (acct, dest, authority, prog = TOKEN22) => ({ programId: prog, keys: [am(acct, false, true), am(dest, false, true), am(authority, false, false)], data: Uint8Array.of(9) });
+/** Advance: sign (tag, id, current root, new root, every passthrough address, payload) with the current WOTS key; run inner CPIs as the PDA. */
+function vaultAdvanceIx(v, curKey, newRoot, inner = []) {
+  const pass = [], pay = [Uint8Array.of(inner.length)];
+  for (const i of inner) {
+    if (i.keys.length > 16) throw new Error('too many accounts');
+    pass.push(am(i.programId, false, false), ...i.keys.map((m) => am(m.pubkey, false, m.isWritable)));
+    pay.push(Uint8Array.of(i.keys.length), u16le(i.data.length), i.data);
+  }
+  const payload = cat(...pay), parts = [W_ADV, v.id, curKey.root, newRoot, ...pass.map((m) => b58dec(m.pubkey)), payload];
+  const sig = wotsSign(curKey, parts);
+  return { programId: WINTER_PROGRAM, keys: [am(v.address, false, true), ...pass], data: cat(Uint8Array.of(1), sig, newRoot, payload), sig, parts };
+}
+/** On-chain vault account → { id, root, bump } or null. */
+async function vaultAccount(address) {
+  const r = await rpc('getAccountInfo', [address, { encoding: 'base64', commitment: 'confirmed' }]);
+  if (!r || !r.value) return null;
+  if (r.value.owner !== WINTER_PROGRAM) throw new Error('not a WinterWallet vault');
+  const d = Uint8Array.from(atob(r.value.data[0]), (c) => c.charCodeAt(0)); if (d.length !== VAULT_ACCOUNT_LEN) throw new Error('vault data');
+  return { id: d.slice(0, 32), root: d.slice(32, 64), bump: d[64], lamports: BigInt(r.value.lamports) };
+}
+async function vaultTokenBalance(v, mint = APP.mint) {
+  const r = await rpc('getAccountInfo', [ataOf(v.address, mint), { encoding: 'jsonParsed', commitment: 'confirmed' }]);
+  const ta = r && r.value && r.value.data && r.value.data.parsed ? r.value.data.parsed.info.tokenAmount : null;
+  return ta ? { amount: BigInt(ta.amount), decimals: ta.decimals, exists: true } : { amount: 0n, decimals: VALK_DECIMALS, exists: false };
+}
+/** Which key position the vault's stored root belongs to (1 = sender-known claim key, ≥ 2 = owner-only). */
+function vaultFindPosition(v, root, max = VAULT_MAX_POS) {
+  for (let k = 1; k <= max; k++) { if ((k >= 2 && !v.owner)) break; const key = vaultKeyAt(v, k); if (eq(key.root, root)) return { k, key }; }
+  return null;
+}
+/** Sender: fund a PQ vault for the recipient's PQ meta. Tx 1 initialises the vault, tx 2 moves VALK into the vault's token account
+ *  and a little SOL "gas" to the one-time Ed25519 address (fee payer for the claim; it never holds the VALK). */
+async function stealthSendVault(kp, meta, amountBase, memo = '', mint = APP.mint, { gas = VAULT_GAS_LAMPORTS } = {}) {
+  if (!meta.trim().startsWith(META_PQ)) throw new Error('PQ vault needs a valk-stealth-pq: contact');
+  const s = stealthCreatePQ(meta), v = vaultOf(s.vseed);
+  const initSig = await sendIxs(kp, [IX.computeLimit(VAULT_INIT_CU), vaultInitIx(kp.address, v)]);
+  const signature = await sendIxs(kp, [IX.createAtaIdempotent(kp.address, v.ata, v.address, mint),
+    IX.transferChecked(ataOf(kp.address, mint), mint, v.ata, kp.address, BigInt(amountBase), VALK_DECIMALS), IX.systemTransfer(kp.address, s.address, BigInt(gas))]);
+  const note = buildNote({ E: s.E, ct: s.ct, address: s.address, mint, amount: String(amountBase), memo, sig: signature, vault: v.address });
+  return { note, signature, initSig, address: s.address, vault: v.address, route: s.route, pq: true };
+}
+/** Recipient: claim a vault cheque. Always rotates the vault to an owner-only key (so the sender can no longer move it).
+ *  dest = null → keep the VALK in the vault ("secure"); dest = wallet → withdraw `amount` (default all) to dest's token account.
+ *  Fee payer = the cheque's one-time gas key (falls back to feeKp). A partial withdrawal leaves the change in the rotated vault. */
+async function vaultClaim(opened, sk, { dest = null, amount = null, feeKp = null, mint = null } = {}) {
+  const n = opened.note; if (!n.vault) throw new Error('not a vault cheque');
+  const v = vaultOf(opened.vseed, sk); if (v.address !== n.vault) throw new Error('vault address mismatch');
+  mint = mint || (n.mint === 'SOL' ? APP.mint : n.mint);
+  const acct = await vaultAccount(v.address); if (!acct) throw new Error('vault not initialised yet');
+  const pos = vaultFindPosition(v, acct.root); if (!pos) throw new Error('vault key not found (already moved by someone else?)');
+  const next = vaultKeyAt(v, pos.k + 1);
+  const txs = [], bal = await vaultTokenBalance(v, mint), dAta = dest ? ataOf(dest, mint) : null;
+  const needAta = !!dest && !(await accountExists(dAta));
+  let payer = opened.keypair;
+  const gas = BigInt((await rpc('getBalance', [payer.address, { commitment: 'confirmed' }])).value);
+  if (gas < (needAta ? TOKEN22_ATA_RENT + 2n * LAMPORTS_PER_SIG : 2n * LAMPORTS_PER_SIG)) { if (!feeKp) throw new Error('not enough SOL for the network fee'); payer = feeKp; }
+  let inner = [];
+  if (dest) {
+    const amt = amount == null ? bal.amount : BigInt(amount); if (amt <= 0n || amt > bal.amount) throw new Error('amount');
+    if (needAta) txs.push({ kind: 'ata', signature: await sendIxs(payer, [IX.createAtaIdempotent(payer.address, dAta, dest, mint)]) });
+    inner = [vaultTokenTransfer(v.ata, dAta, v.address, amt)];
+    if (amt === bal.amount) inner.push(vaultCloseToken(v.ata, dest, v.address)); // token-account rent goes back to the recipient
+  }
+  const ix = vaultAdvanceIx(v, pos.key, next.root, inner);
+  txs.push({ kind: dest ? 'withdraw' : 'secure', signature: await sendIxs(payer, [IX.computeLimit(VAULT_ADVANCE_CU), { programId: ix.programId, keys: ix.keys, data: ix.data }]), position: pos.k + 1 });
+  return { txs, vault: v.address, position: pos.k + 1, remaining: dest ? bal.amount - (amount == null ? bal.amount : BigInt(amount)) : bal.amount };
+}
+/** Status of a vault cheque for the UI: initialised?, balance, and whether only you can spend it now. */
+async function vaultStatus(opened, sk, mint = APP.mint) {
+  const v = vaultOf(opened.vseed, sk), acct = await vaultAccount(v.address), bal = await vaultTokenBalance(v, mint);
+  if (!acct) return { address: v.address, initialised: false, amount: bal.amount, ownerOnly: false };
+  const pos = vaultFindPosition(v, acct.root);
+  return { address: v.address, initialised: true, amount: bal.amount, position: pos ? pos.k : null, ownerOnly: !!pos && pos.k >= 2 };
 }
 
 // ── Chat & cheque envelopes over the ciphertext-only relay ──
@@ -877,22 +1033,78 @@ function parseRuneFp(s) {
   if (r.length !== RUNE_FP_LEN || r.some((c) => !FUTHARK24.includes(c))) throw new Error('rune fingerprint');
   return r.join('');
 }
+// v2 (when BOTH parties' hybrid signing-key ids are known): each blob also carries the 32-byte id of the party's
+// Ed25519 + ML-DSA-65 signing key, so matching runes also prove nobody swapped the post-quantum signature keys.
+const RUNE_FP_TAG2 = 'valknet-rune-fp-v2', RUNE_FP_SELF_TAG2 = 'valknet-rune-fp-self-v2';
+const sigHOf = (party) => (party && party.sigH && party.sigH.length === 32 ? party.sigH : null);
 function runeFingerprint(a, b) {
-  const A = partyKeyBlob(a), B = partyKeyBlob(b);
+  const v2 = !!(sigHOf(a) && sigHOf(b));
+  const A = v2 ? cat(partyKeyBlob(a), a.sigH) : partyKeyBlob(a), B = v2 ? cat(partyKeyBlob(b), b.sigH) : partyKeyBlob(b);
   const [lo, hi] = cmpBytes(A, B) <= 0 ? [A, B] : [B, A];
-  return formatRuneFp(encodeFuthark24(sha256(cat(enc8.encode(RUNE_FP_TAG), lo, hi))));
+  return formatRuneFp(encodeFuthark24(sha256(cat(enc8.encode(v2 ? RUNE_FP_TAG2 : RUNE_FP_TAG), lo, hi))));
 }
 function selfRuneFingerprint(party) {
+  if (sigHOf(party)) return formatRuneFp(encodeFuthark24(sha256(cat(enc8.encode(RUNE_FP_SELF_TAG2), partyKeyBlob(party), party.sigH))));
   return formatRuneFp(encodeFuthark24(sha256(cat(enc8.encode(RUNE_FP_SELF_TAG), partyKeyBlob(party)))));
 }
+// ── Hybrid identity signatures: Ed25519 + ML-DSA-65 (FIPS 204, @noble/post-quantum) ──
+// Both keys are derived from the identity secret; a signature is valid only if BOTH verify, so it stays unforgeable as long as
+// either Ed25519 (classical) or ML-DSA-65 (post-quantum) holds. Used to sign every chat/cheque envelope and the relay registry.
+// Public key blob = Ed25519 pk (32) ‖ ML-DSA-65 pk (1952); its id h = SHA-256("valknet/sig-pk/v1" ‖ blob).
+const INFO_SIG_ED = enc8.encode('valknet/id/v1/sig-ed25519'), INFO_SIG_PQ = enc8.encode('valknet/id/v1/sig-ml-dsa-65');
+const HSIG_TAG = enc8.encode('valknet/hybrid-sig/v1'), SIGPK_TAG = enc8.encode('valknet/sig-pk/v1'), ENV_SIG_TAG = enc8.encode('valknet/envelope-sig/v1');
+const MLDSA_PK = 1952, MLDSA_SIG = 3309, SIGPK_LEN = 32 + MLDSA_PK, HSIG_LEN = 64 + MLDSA_SIG;
+const sigCache = new Map(), ENVELOPE_MAX_BYTES = 64 * 1024 - 512; // relay limit (RELAY_MAX_BYTES) with headroom
+const sigPkHash = (blob) => sha256(cat(SIGPK_TAG, blob));
+function sigIdOf(sk) {
+  const k = hexOf(sk); let v = sigCache.get(k); if (v) return v;
+  if (!MLDSA) throw new Error('ML-DSA-65 is not available');
+  const ed = edKeypair(hkdf(Uint8Array.from(sk), new Uint8Array(0), INFO_SIG_ED, 32)), pq = MLDSA.keygen(hkdf(Uint8Array.from(sk), new Uint8Array(0), INFO_SIG_PQ, 32));
+  const pk = cat(ed.publicKey, pq.publicKey);
+  v = { ed, pqSk: pq.secretKey, pk, h: sigPkHash(pk) }; sigCache.set(k, v); return v;
+}
+/** Hybrid signature (64-byte Ed25519 ‖ 3309-byte ML-DSA-65) over HSIG_TAG ‖ msg. */
+function hybridSign(sid, msg) { const m = cat(HSIG_TAG, msg); return cat(sid.ed.sign(m), MLDSA.sign(m, sid.pqSk)); }
+function hybridVerify(pkBlob, msg, sig) {
+  try {
+    if (!pkBlob || pkBlob.length !== SIGPK_LEN || !sig || sig.length !== HSIG_LEN || !MLDSA) return false;
+    const m = cat(HSIG_TAG, msg);
+    return edVerify(pkBlob.subarray(0, 32), m, sig.subarray(0, 64)) && MLDSA.verify(sig.subarray(64), m, pkBlob.subarray(32));
+  } catch (_) { return false; }
+}
+/** What an envelope signature covers: sender route key, recipient route key, the exact body JSON, signer key id, acked peer key id. */
+const envelopeSigMsg = (S, R, bodyJson, h, k) => cat(ENV_SIG_TAG, S, R, sha256(enc8.encode(bodyJson)), h, k || new Uint8Array(32));
 function myContact(sk) { const meta = metaPQOf(sk); return { ...parseContact(meta), mbox: mailboxOf(pubFromPriv(sk)) }; }
 /** Seal {k:'msg'|'cheque', ...} for a contact: PQ hybrid packet (sealed sender, padded). */
-function sealEnvelope(body, skS, contact) { return encryptPacketPQ(JSON.stringify({ v: 1, ...body }), skS, contact.route).packet; }
-/** Open an envelope with my sk → { body, senderPub, sender } (throws if not for me / tampered). */
-function openEnvelope(packet, sk) {
+/** Every envelope is hybrid-signed (Ed25519 + ML-DSA-65). opts.peerSigH = the recipient's key id I have pinned (acknowledges it);
+ *  opts.includePk = false omits my 1984-byte public key once the peer has acknowledged it (saves ~2.6 KB per message). */
+function sealEnvelope(body, skS, contact, { peerSigH = null, includePk = true } = {}) {
+  const sid = sigIdOf(skS), inner = { v: 1, ...body }, json = JSON.stringify(inner);
+  const sig = hybridSign(sid, envelopeSigMsg(pubFromPriv(skS), contact.route.x, json, sid.h, peerSigH));
+  const seal = (withPk) => encryptPacketPQ(JSON.stringify({ ...inner, a: { h: b64u(sid.h), ...(withPk ? { p: b64u(sid.pk) } : {}), ...(peerSigH ? { k: b64u(peerSigH) } : {}), s: b64u(sig) } }), skS, contact.route).packet;
+  let packet = seal(includePk);
+  if (includePk && enc8.encode(packet).length > ENVELOPE_MAX_BYTES) packet = seal(false); // long text: drop the key (recipient may have it pinned)
+  if (enc8.encode(packet).length > ENVELOPE_MAX_BYTES) throw new Error('message too long');
+  return packet;
+}
+/** Open an envelope with my sk → { body, senderPub, sender, sig } (throws if not for me / tampered).
+ *  sig = null (unsigned, legacy) | { ok: true|false|null, h, pk, ackMine } — ok null = signer key unknown (pk omitted and not pinned);
+ *  pkOf(hHex) → pinned public key blob (b64u) for a key id, if any. */
+function openEnvelope(packet, sk, { pkOf = null } = {}) {
   const r = openAny(packet, sk); const body = JSON.parse(r.text);
   if (!body || body.v !== 1 || (body.k !== 'msg' && body.k !== 'cheque')) throw new Error('envelope');
-  return { body, senderPub: r.senderPub, sender: r.sender };
+  let sig = null;
+  if (body.a && typeof body.a === 'object') {
+    const a = body.a; delete body.a;
+    try {
+      const h = b64uDec(a.h), k = a.k ? b64uDec(a.k) : null; if (h.length !== 32 || (k && k.length !== 32)) throw new Error('sig');
+      const hHex = hexOf(h), pinned = pkOf ? pkOf(hHex) : null, pkB64 = a.p || pinned || null;
+      const pk = pkB64 ? b64uDec(pkB64) : null;
+      const ok = !pk ? null : (eq(sigPkHash(pk), h) && hybridVerify(pk, envelopeSigMsg(r.senderPub, pubFromPriv(sk), JSON.stringify(body), h, k), b64uDec(a.s)));
+      sig = { ok, h: hHex, pk: ok ? b64u(pk) : null, ackMine: !!k && eq(k, sigIdOf(sk).h) };
+    } catch (_) { sig = { ok: false, h: null, pk: null, ackMine: false }; }
+  }
+  return { body, senderPub: r.senderPub, sender: r.sender, sig };
 }
 /** The sender's claimed contact must belong to the key that actually sealed the packet. */
 function verifySender(contact, senderPub) { return eq(contact.route.x, senderPub); }
@@ -935,7 +1147,7 @@ async function dirGet(id) {
   return parseContact(j.meta);
 }
 /** Send a chat message or a cheque to a contact through the relay. */
-async function sendEnvelope(body, sk, contact, exp) { const e = clampRelayExp(exp); const packet = sealEnvelope(e ? { ...body, exp: e } : body, sk, contact); return { ...(await relayPostMulti(contact.mbox, packet, e || undefined)), packet, exp: e || undefined }; }
+async function sendEnvelope(body, sk, contact, exp, sigOpts = {}) { const e = clampRelayExp(exp); const packet = sealEnvelope(e ? { ...body, exp: e } : body, sk, contact, sigOpts); return { ...(await relayPostMulti(contact.mbox, packet, e || undefined)), packet, exp: e || undefined }; }
 
 // ── Open relay network: several independent ciphertext-only relays (home relay + signed registry + your own) ──
 // Senders post the same sealed packet to N relays (rendezvous-ranked per mailbox, home first for backward compatibility);
@@ -1030,9 +1242,18 @@ async function sendReceipts(sk, mbox, items) {
   return { sent };
 }
 /** Signed relay registry: {v:1, payload:"<json>", sig, pub}. The payload lists relays; the signature must verify against REGISTRY_PUB. */
-function verifyRegistry(doc, pub = REGISTRY_PUB) {
+// Hybrid registry signature: Ed25519 (REGISTRY_PUB) AND ML-DSA-65 (key pinned by SHA-256 = REGISTRY_PQ_HASH) must both verify.
+const REGISTRY_PQ_HASH = 'd7908abf409717a544b1fb38cd7ed3285e3ff196b729b51999d8d29fc7ee6e6f', REG_PQ_TAG = enc8.encode('valknet/registry/v2/ml-dsa-65');
+const b64stdDec = (s) => Uint8Array.from(atob(String(s)), (c) => c.charCodeAt(0));
+function verifyRegistry(doc, pub = REGISTRY_PUB, pqHash = pub === REGISTRY_PUB ? REGISTRY_PQ_HASH : null) {
   if (!doc || typeof doc.payload !== 'string' || !/^[0-9a-f]{128}$/.test(doc.sig || '') || !/^[0-9a-f]{64}$/.test(pub || '')) throw new Error('registry: malformed');
   if (!edVerify(unhex(pub), enc8.encode(doc.payload), unhex(doc.sig))) throw new Error('registry: bad signature');
+  if (pqHash) {
+    let pk, sig; try { pk = b64stdDec(doc.pqpub); sig = b64stdDec(doc.pqsig); } catch (_) { throw new Error('registry: missing ML-DSA signature'); }
+    if (hexOf(sha256(pk)) !== pqHash) throw new Error('registry: ML-DSA key mismatch');
+    let ok = false; try { ok = !!MLDSA && MLDSA.verify(sig, cat(REG_PQ_TAG, enc8.encode(doc.payload)), pk); } catch (_) {}
+    if (!ok) throw new Error('registry: bad ML-DSA signature');
+  }
   const j = JSON.parse(doc.payload); if (j.network !== 'solana-devnet' || !Array.isArray(j.relays)) throw new Error('registry: wrong network');
   return { ...j, relays: j.relays.filter((r) => { try { normRelayUrl(r.url); return true; } catch (_) { return false; } }).slice(0, 32) };
 }
@@ -1080,7 +1301,7 @@ async function requestFaucet(kp) {
 }
 
 // ── Fee-sponsored faucet: the faucet is the fee payer, creates the user's token account and drips a little SOL, so a wallet with 0 SOL can start ──
-const FAUCET_DRIP = 5500000n, FAUCET_MIN_SOL = 9000000n;
+const FAUCET_DRIP = 6000000n, FAUCET_MIN_SOL = 9000000n;
 function sponsoredFaucetIxs(user, faucetAddr, amount, drip = FAUCET_DRIP) {
   const mine = ataOf(user, VALK_MINT);
   return [IX.createAtaIdempotent(faucetAddr, mine, user, VALK_MINT),
@@ -1322,5 +1543,7 @@ if (typeof globalThis !== 'undefined') globalThis.VALK = {
   requestFaucet, requestSponsored, sponsoredFaucetIxs, FAUCET_DRIP, FAUCET_MIN_SOL, parseLink, makeLink, parseScannedText, mailboxOf, contactIdOf, parseContact, myContact, sealEnvelope, openEnvelope, verifySender, relayPost, relayFetch, dirPut, dirGet, sendEnvelope,
   clampRelayExp, purgeExpiredMsgs, CHAT_TTL, RELAY_MAX_TTL_MS, edVerify, edDecode, REGISTRY_PUB, REGISTRY_URLS, normRelayUrl, relayKey, relayPool, pickRelays, relayPostAt, relayPostMulti, relayFetchMulti, packetHash,
   SWAP_CONFIG, swapNet, swapTokenOf, swapQuote, claimBase, parseSwapRequest, swapRequestMessage, claimIxs, swapIxs, faucetValkAta, decodeLegacyMessage, verifyFeePayerMessage, feePayerPayIxs, sendValkFeeInValk, swapInfo, requestTestToken, swapToValk, signSerializedTx, accountExists,
+  WINTER_PROGRAM, VAULT_GAS_LAMPORTS, VAULT_GAS_SELF, WOTS_N, WOTS_SIG_LEN, wotsKey, wotsSign, wotsRecover, wotsVerify, wotsMerklize, wotsSteps, vaultOf, vaultKeyAt, vaultPda, vaultInitIx, vaultAdvanceIx, vaultTokenTransfer, vaultCloseToken, vaultAccount, vaultTokenBalance, vaultFindPosition, stealthSendVault, vaultClaim, vaultStatus,
+  MLDSA, REGISTRY_PQ_HASH, sigIdOf, sigPkHash, hybridSign, hybridVerify, envelopeSigMsg, SIGPK_LEN, HSIG_LEN, b64u, b64uDec, RUNE_FP_TAG2,
   receiptKey, makeReceipt, verifyReceipt, receiptMessage, epochOf, EPOCH_MS, sendReceipts, verifyRegistry, loadRegistry, relayCheck, dirPutAll, dirGetAny, unhex, VALK_MINT, TOKEN22, DEVNET_RPC, GAS_LAMPORTS, META_PQ, PQ_MAGIC,
 };

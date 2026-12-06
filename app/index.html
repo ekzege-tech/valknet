@@ -93,6 +93,8 @@ nav.tabs .dot{position:absolute;margin-left:22px;margin-top:-2px;width:8px;heigh
 .msg.in{align-self:flex-start;background:#1a1520;border:1px solid #2e2536}
 .msg.out{align-self:flex-end;background:linear-gradient(180deg,#2a2012,#1d160c);border:1px solid var(--line2)}
 .msg small{display:block;color:var(--mut);font-size:10.5px;margin-top:2px}
+.pqb{display:inline-block;font-size:11px;padding:1px 6px;border:1px solid var(--gold);border-radius:8px;color:var(--gold);font-weight:500}
+.col{display:flex;flex-direction:column;gap:4px}
 .msg.cheque{border-color:var(--gold);box-shadow:0 0 12px rgba(212,168,75,.2)}
 .hero{text-align:center;padding:26px 10px 10px}
 .hero .valknut{width:96px;height:96px}
@@ -241,6 +243,7 @@ ol.check li.next .t b{color:var(--gold2)}
     <div class="row"><button class="sm ghost" id="bSendScan" type="button">📷 Scan QR to pay</button></div>
     <div class="row"><input id="amt" inputmode="decimal" placeholder="Amount" autocomplete="off"><select id="asset" style="max-width:110px"><option value="valk">VALK</option><option value="sol">SOL</option></select></div>
     <input id="memo" placeholder="Private note for them (optional)" maxlength="90" style="margin-top:8px">
+    <label id="vaultRow" style="display:flex;gap:8px;align-items:center;margin-top:8px;text-transform:none;letter-spacing:normal;font-size:14px;color:var(--fg)"><input type="checkbox" id="useVault" checked style="width:auto"> <span><b>ᛟ Quantum vault</b> — lock it behind hash-based (Winternitz) signatures</span> <span class="q" role="button" tabindex="0" aria-label="What is this?">?<i>Without the vault, the money sits on a one-time Solana address, and Solana addresses are Ed25519 keys that a future quantum computer could break. With the vault, the VALK is held by a program address (WinterWallet by Blueshift) that has no private key at all: every withdrawal needs a one-time Winternitz signature, which relies only on SHA-256. Sending takes two transactions and about 0.0055 practice SOL (vault rent + claim gas + fees), slightly more than a normal private payment (≈0.005). Honest limits: the network fee payer and your regular wallet are still Ed25519.</i></span></label>
     <div class="row"><button class="pri" id="bSend">Send</button><button class="sm ghost" id="bPaySelf" title="Try it on yourself">Try it on myself (1 VALK)</button></div>
     </div>
     <div class="out" id="sendOut"></div>
