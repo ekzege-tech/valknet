@@ -1,10 +1,10 @@
 {
   "v": 1,
   "network": "solana-devnet",
-  "seq": 2,
+  "seq": 3,
   "note": "ValkNet relay registry (devnet). Curated and signed by the maintainer key; see RUN_A_RELAY.md to add yours.",
   "relays": [
     { "url": "https://valknet-app.valknet.workers.dev", "name": "ValkNet home relay (Odin)", "operator": "ValkNet maintainer", "reward": "F4DBKui3Wz6hyYwR9rcWnNRbbD4j1p8NiiGAPGfrYqmt", "kind": "cloudflare", "added": "2026-12-05" },
-    { "url": "https://valknet-relay-2.valknet.workers.dev", "name": "Heimdall relay #2 (independent instance)", "operator": "ValkNet maintainer", "reward": "F4DBKui3Wz6hyYwR9rcWnNRbbD4j1p8NiiGAPGfrYqmt", "kind": "cloudflare", "added": "2026-12-05" }
+    { "url": "https://valknet-relay-2.valknet.workers.dev", "name": "Heimdall relay #2 (second instance, same operator)", "operator": "ValkNet maintainer", "reward": "F4DBKui3Wz6hyYwR9rcWnNRbbD4j1p8NiiGAPGfrYqmt", "kind": "cloudflare", "added": "2026-12-05" }
   ]
 }
