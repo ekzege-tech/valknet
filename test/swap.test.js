@@ -243,3 +243,21 @@ test('fee payer worker: co-signs only verified messages, VALK fee in the same tx
     assert.equal(status, 429);
   } finally { globalThis.fetch = realFetch; }
 });
+
+test('vault routing: worker co-signs SOL → VALK with VALK delivered to the vault PDA token account; sponsored faucet → vault', async () => {
+  const { state, mk } = rig(), { w, C } = await mk(), u = user(), realFetch = globalThis.fetch, vault = C.mainVaultOf(V.rnd(32)).address;
+  globalThis.fetch = async () => { throw new Error('Worker не ходит в RPC'); };
+  try {
+    state.userLamports = 20_000_000;
+    const s = await C.swapToValk(u, 'SOL', '10000000', vault); assert.equal(s.amount, 5_000_000_000n);
+    const tx = state.sent.at(-1), msg = tx.subarray(129), ref = C.compileMessage(fk.address, C.swapIxs(u.address, fk.address, 'SOL', 10_000_000n, vault), state.bh);
+    assert.deepEqual(Buffer.from(msg), Buffer.from(ref.message), 'worker signed exactly the vault-destination message');
+    assert.ok(verify(null, msg, spki(fk), tx.subarray(1, 65)));
+    assert.ok(msg.includes(Buffer.from(C.b58dec(C.ataOf(vault, MINT)))) && !msg.includes(Buffer.from(C.b58dec(C.ataOf(u.address, MINT)))));
+    assert.equal((await post(w, '/api/swap', { action: 'swap', address: u.address, symbol: 'SOL', blockhash: state.bh, amount: '1000', dest: 'x' })).status, 400);
+    const f = await post(w, '/api/faucet', { address: u.address, blockhash: state.bh, mode: 'sponsored', vault }); assert.equal(f.status, 200);
+    const fj = await f.json(), fm = C.compileMessage(fk.address, C.sponsoredFaucetIxs(u.address, fk.address, BigInt(fj.amount), C.FAUCET_DRIP, vault), state.bh).message;
+    assert.ok(verify(null, fm, spki(fk), Buffer.from(C.b58dec(fj.signature))), 'faucet signed the vault-destination message');
+    assert.equal((await post(w, '/api/faucet', { address: u.address, blockhash: state.bh, mode: 'sponsored', vault: 'nope' })).status, 400);
+  } finally { globalThis.fetch = realFetch; }
+});

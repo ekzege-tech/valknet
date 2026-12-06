@@ -78,13 +78,14 @@ async function faucet(req, env, p) {
   const kp = faucetKp(env);
   if (req.method === 'GET') return json({ address: kp.address, mint: V.VALK_MINT, amount: String(FAUCET_AMOUNT), drip: String(V.FAUCET_DRIP) });
   if (req.method !== 'POST') return json({ error: 'method' }, 405);
-  const { address, blockhash, mode } = await req.json().catch(() => ({})), sponsored = mode === 'sponsored';
+  const { address, blockhash, mode, vault } = await req.json().catch(() => ({})), sponsored = mode === 'sponsored';
   if (!V.isSolAddr(address || '')) return json({ error: 'invalid Solana address' }, 400);
+  if (vault != null && (!sponsored || !V.isSolAddr(String(vault)))) return json({ error: 'invalid vault address' }, 400);
   if (!V.isSolAddr(blockhash || '')) return json({ error: 'invalid blockhash' }, 400);
   const ip = req.headers.get('cf-connecting-ip') || 'local', ipHash = await sha16('valknet-faucet:' + ip);
   const lim = await env.RELAY.get(env.RELAY.idFromName('faucet')).faucetTake(address, ipHash, sponsored ? SPONSORED_PER_DAY : FAUCET_PER_DAY, sponsored ? 's' : 'd');
   if (!lim.ok) return json({ error: lim.error }, 429);
-  const ixs = sponsored ? V.sponsoredFaucetIxs(address, kp.address, FAUCET_AMOUNT, V.FAUCET_DRIP) : faucetIxs(address, kp.address);
+  const ixs = sponsored ? V.sponsoredFaucetIxs(address, kp.address, FAUCET_AMOUNT, V.FAUCET_DRIP, vault || address) : faucetIxs(address, kp.address);
   const { message } = V.compileMessage(sponsored ? kp.address : address, ixs, blockhash);
   return json({ blockhash, faucet: kp.address, amount: String(FAUCET_AMOUNT), signature: V.b58enc(kp.sign(message)) });
 }

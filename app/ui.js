@@ -44,6 +44,8 @@ function qrSvg(text) { try { const q = qrcode(0, 'M'); q.addData(text); q.make()
 })();
 
 // ── state ──
+let MV = null; // the user's main WinterWallet vault (all funds live here); KP is only the Ed25519 fee payer
+const saveVault = () => save();
 function load() { try { S = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (_) { S = null; } if (S && S.sk) unlock(); }
 function fresh(skStr, solSecret) {
   const sk = skStr ? V.secretFrom(skStr) : V.rnd(32), kp = solSecret ? V.parseSolanaSecret(solSecret) : V.edKeypair(V.rnd(32));
@@ -52,7 +54,7 @@ function fresh(skStr, solSecret) {
 }
 function unlock() {
   const sk = V.secretFrom(S.sk); KP = V.parseSolanaSecret(S.sol); ID = { sk, pk: V.pubFromPriv(sk) };
-  ME = V.myContact(sk); S.contacts ||= {}; S.msgs ||= {}; S.cheques ||= []; S.ttl ||= {}; S.cursor ||= 0; S.prog ||= {}; S.name ||= '';
+  ME = V.myContact(sk); MV = V.mainVaultOf(sk); S.vault ||= { pos: 1, pending: null }; S.contacts ||= {}; S.msgs ||= {}; S.cheques ||= []; S.ttl ||= {}; S.cursor ||= 0; S.prog ||= {}; S.name ||= '';
   S.relays ||= []; S.fanout ||= 3; S.seen ||= {}; if (S.receipts === undefined) S.receipts = true;
   V.APP.homeUrl = location.origin; V.APP.custom = S.relays.slice(); V.APP.fanout = S.fanout; V.APP.receipts = !!S.receipts;
   S.cursors ||= { [V.APP.homeUrl]: S.cursor || 0 };
@@ -109,7 +111,7 @@ $('impFile').onchange = async (e) => { const f = e.target.files[0]; if (f) $('im
 $('bImport').onclick = () => {
   try {
     const t = $('impId').value.trim(), sol = $('impSol').value.trim();
-    if (t.startsWith('{')) { const b = JSON.parse(t); if (b.app !== 'valknet' || !b.sk || !b.sol) throw new Error('That doesn’t look like a ValkNet backup file'); fresh(b.sk, b.sol); Object.assign(S, { contacts: b.contacts || {}, msgs: b.msgs || {}, cheques: b.cheques || [], ttl: b.ttl || {}, name: b.name || '', prog: b.prog || {} }); save(); }
+    if (t.startsWith('{')) { const b = JSON.parse(t); if (b.app !== 'valknet' || !b.sk || !b.sol) throw new Error('That doesn’t look like a ValkNet backup file'); fresh(b.sk, b.sol); Object.assign(S, { contacts: b.contacts || {}, msgs: b.msgs || {}, cheques: b.cheques || [], ttl: b.ttl || {}, name: b.name || '', prog: b.prog || {}, vault: b.vault || { pos: 1, pending: null } }); save(); }
     else if (t.startsWith('valk-sk:')) fresh(t, sol || null);
     else if (!t && sol) fresh(null, sol);
     else throw new Error('Paste a backup file’s contents or a key that starts with valk-sk:');
@@ -149,10 +151,33 @@ function renderChecklist() {
 }
 
 // ── wallet ──
+let migrating = false;
 async function refreshBal() {
-  $('lExplorer').href = V.explorerAddr(KP.address);
-  try { const b = await V.getBalances(KP.address); $('balSol').textContent = fmt(b.lamports); $('balValk').textContent = fmt(b.valk, b.decimals); S.lastBal = { sol: String(b.lamports), valk: String(b.valk) }; save(); renderChecklist(); }
-  catch (e) { if (S.lastBal) { $('balSol').textContent = fmt(S.lastBal.sol); $('balValk').textContent = fmt(S.lastBal.valk); } set($('walOut'), 'You appear to be offline — showing your last known balance.', 'mut'); }
+  $('lExplorer').href = V.explorerAddr(MV.address);
+  try {
+    const [v, k] = await Promise.all([V.mainVaultBalances(ID.sk), V.getBalances(KP.address)]);
+    $('balSol').textContent = fmt(v.sol); $('balValk').textContent = fmt(v.valk, v.decimals); $('balFee').textContent = fmt(k.lamports);
+    S.lastBal = { sol: String(v.sol), valk: String(v.valk), fee: String(k.lamports), feeValk: String(k.valk) }; save(); renderChecklist();
+    const loose = k.valk > 0n || k.lamports > V.FEE_TARGET + 3000000n;
+    $('migLine').innerHTML = loose ? (k.lamports >= 6000000n ? ' · moving funds from the fee key into your vault…' : ` · <b>${esc(fmt(k.valk))} VALK</b> is still on the Ed25519 key — it moves into your vault once the key has ~0.006 SOL for the one-time vault setup.`) : '';
+    if (loose && k.lamports >= 6000000n && !migrating) migrate().catch(() => {});
+    return { vault: v, fee: k };
+  } catch (e) { if (S.lastBal) { $('balSol').textContent = fmt(S.lastBal.sol); $('balValk').textContent = fmt(S.lastBal.valk); $('balFee').textContent = fmt(S.lastBal.fee || '0'); } set($('walOut'), 'You appear to be offline — showing your last known balance.', 'mut'); return null; }
+}
+/** Older wallets kept VALK/SOL on the Ed25519 key: move it all into the vault (automatic once there is SOL for the setup). */
+async function migrate() {
+  migrating = true;
+  try { const r = await V.migrateToVault(KP, ID.sk); if (r.txs.length) { toast('Moved your funds into your quantum vault'); set($('walOut'), `✔ Your funds now live in your quantum vault (${esc(fmt(r.valk))} VALK${r.sol > 0n ? ', ' + esc(fmt(r.sol)) + ' SOL' : ''}). ${r.txs.map(txLink).join(' ')}`, 'ok'); } }
+  finally { migrating = false; }
+  return refreshBal();
+}
+/** Make sure the main vault exists and the fee key has SOL (refilled from the vault when low). */
+async function vaultReady() {
+  const k = await V.getBalances(KP.address);
+  if (!S.vaultInit) { if (!(await V.vaultAccount(MV.address))) { if (k.lamports < 3600000n) throw new Error('Your fee key needs about 0.004 practice SOL to set up your vault once — tap “Get free test tokens” (it includes some).'); }
+    await V.ensureMainVault(ID.sk, KP); S.vaultInit = Date.now(); save(); }
+  if (k.valk > 0n && k.lamports >= 6000000n && !migrating) await migrate();
+  await V.topUpFeeKey(ID.sk, S.vault, KP, { persist: saveVault }).catch(() => null);
 }
 let sendMode = 'stealth', rcvMode = 'contact';
 // Hybrid Ed25519 + ML-DSA-65 envelope signing: send my public key until the contact acknowledges it, pin theirs on first sight.
@@ -173,7 +198,7 @@ function renderWallet() {
   $('toAddr').placeholder = st ? '…or paste a friend’s ValkNet link or pay link' : 'Solana wallet address (or scan a QR)';
   $('toContact').style.display = st ? '' : 'none';
   const v = rcvMode === 'contact' ? inviteLink() : KP.address;
-  $('rcvLbl').textContent = rcvMode === 'contact' ? 'Share this link or QR. Each payment goes to a fresh one-time address, so nobody can link payments to you.' : 'Your regular wallet address. Payments to it are visible to everyone on the blockchain.';
+  $('rcvLbl').textContent = rcvMode === 'contact' ? 'Share this link or QR. Each payment lands in a fresh quantum-resistant vault only you can open, so nobody can link payments to you.' : 'Your fee key’s regular (Ed25519) address, for wallets outside ValkNet. Anything that arrives here is moved into your quantum vault automatically. Payments to it are visible to everyone on the blockchain.';
   $('rcvVal').textContent = v; $('rcvQr').innerHTML = qrSvg(v);
   $('reqBox').style.display = rcvMode === 'contact' ? '' : 'none';
   renderPayReq();
@@ -195,12 +220,13 @@ async function getTokens(btn, out, quiet) {
   if (btn) btn.disabled = true; if (out) set(out, spin('Getting your free test tokens… (about 10 seconds)'), 'mut');
   try {
     let r;
-    try { r = await V.requestSponsored(KP); }
+    try { r = await V.requestSponsored(KP, MV.address); } // VALK lands straight in the vault's token account
     catch (e) {
       if (e.code !== 'SPONSOR_OUT') throw e;
       const b = await V.getBalances(KP.address); if (b.lamports < 2500000n) throw new Error('Free fee sponsoring is used up for today. Get a little practice SOL at faucet.solana.com (tap “Need more practice SOL?”), then try again.');
       r = await V.requestFaucet(KP);
     }
+    await vaultReady().catch(() => {});
     mark('tokens'); if (out) set(out, `✔ You received ${fmt(r.amount)} free test VALK${r.sponsored ? ' and a little SOL for fees' : ''}. ${txLink(r.signature)}`, 'ok'); else toast('Free test tokens received'); refreshBal();
   } catch (er) { if (out) set(out, esc(errMsg(er)), 'bad'); else toast(errMsg(er)); throw er; }
   finally { if (btn) btn.disabled = false; }
@@ -213,7 +239,7 @@ const swHave = (b, t) => t.native ? b.lamports : b.valk;
 function swQuoteText() {
   const sym = $('swSym').value, t = swTokens()[sym]; if (!t) return;
   try { const a = $('swAmt').value.trim(); if (!a) { $('swQuote').textContent = `Demo rate: 1 ${sym} = ${t.rate} VALK (made-up number, not a market price).`; return; }
-    const q = V.swapQuote(sym, V.toBase(a, t.decimals)); $('swQuote').textContent = `You get about ${fmt(q.out)} VALK at the demo rate 1 ${sym} = ${t.rate} VALK (made-up number, not a market price).`; }
+    const q = V.swapQuote(sym, V.toBase(a, t.decimals)); $('swQuote').textContent = `Your vault gets about ${fmt(q.out)} VALK at the demo rate 1 ${sym} = ${t.rate} VALK (made-up number, not a market price).`; }
   catch (e) { $('swQuote').textContent = /too large/.test(e.message) ? e.message : /amount/.test(e.message) ? 'Enter a valid amount, like 5 or 0.01' : e.message; }
 }
 function swSync() {
@@ -226,16 +252,22 @@ async function renderSwap() {
   const sel = $('swSym'); if (!sel.options.length) Object.entries(swTokens()).forEach(([s, t]) => { const o = document.createElement('option'); o.value = s; o.textContent = s; o.title = t.name; sel.appendChild(o); });
   swSync();
   try { const rows = await Promise.all(Object.entries(swTokens()).map(async ([s, t]) => { const b = await V.getBalances(KP.address, t.native ? undefined : t.mint); return `${s}: <b>${esc(fmt(swHave(b, t), t.decimals))}</b>`; }));
-    const v = await V.getBalances(KP.address); $('swapBals').innerHTML = `VALK: <b>${esc(fmt(v.valk))}</b> · ` + rows.join(' · '); } catch (_) {}
+    const v = await V.mainVaultBalances(ID.sk); $('swapBals').innerHTML = `ᛟ Vault VALK: <b>${esc(fmt(v.valk))}</b> · ᛟ Vault SOL: <b>${esc(fmt(v.sol))}</b> · fee key ` + rows.join(' · '); } catch (_) {}
 }
 $('swSym').onchange = swSync; $('swAmt').oninput = swQuoteText;
-$('bSwapMax').onclick = async () => { const sym = $('swSym').value, t = swTokens()[sym]; try { const b = await V.getBalances(KP.address, t.native ? undefined : t.mint); $('swAmt').value = V.fromBase(swHave(b, t).toString(), t.decimals); swQuoteText(); } catch (_) {} };
+$('bSwapMax').onclick = async () => { const sym = $('swSym').value, t = swTokens()[sym]; try { const have = t.native ? (await V.mainVaultBalances(ID.sk)).sol : swHave(await V.getBalances(KP.address, t.mint), t); $('swAmt').value = V.fromBase(have.toString(), t.decimals); swQuoteText(); } catch (_) {} };
 async function swapAction(kind) {
   const out = $('swapOut'); if (busy) return; busy = true; $('bSwap').disabled = $('bSwapClaim').disabled = true;
   try {
     const sym = $('swSym').value, t = swTokens()[sym];
     if (kind === 'claim') { if (t.native) throw new Error('SOL is not claimed here. Get practice SOL at faucet.solana.com (choose devnet), then swap it.'); set(out, spin(`Getting free test ${sym}… (about 10 seconds)`), 'mut'); const r = await V.requestTestToken(KP, sym); set(out, `✔ You received ${esc(fmt(r.amount, t.decimals))} free test ${esc(sym)}. ${txLink(r.signature)}`, 'ok'); }
-    else { const a = V.toBase($('swAmt').value.trim(), t.decimals); set(out, spin('Swapping… (about 10 seconds)'), 'mut'); const r = await V.swapToValk(KP, sym, a); set(out, `✔ Swapped ${esc($('swAmt').value.trim())} ${esc(sym)} for ${esc(fmt(r.amount))} test VALK (demo rate, not real money). ${txLink(r.signature)}`, 'ok'); $('swAmt').value = ''; }
+    else {
+      const a = V.toBase($('swAmt').value.trim(), t.decimals); set(out, spin('Swapping… (about 10 seconds)'), 'mut'); await vaultReady();
+      if (t.native) { // the swap's SOL leg is signed by the fee key: move exactly that much out of the vault to it first
+        const k = await V.getBalances(KP.address), need = BigInt(a) + 10000n;
+        if (k.lamports < need + 3000000n) await V.vaultWithdrawExternal(ID.sk, S.vault, KP, KP.address, need, { asset: 'sol', persist: saveVault });
+      }
+      const r = await V.swapToValk(KP, sym, a, MV.address); set(out, `✔ Swapped ${esc($('swAmt').value.trim())} ${esc(sym)} for ${esc(fmt(r.amount))} test VALK, delivered into your quantum vault (demo rate, not real money). ${txLink(r.signature)}`, 'ok'); $('swAmt').value = ''; }
     renderSwap(); refreshBal();
   } catch (er) { set(out, esc(/amount/.test(er.message) && !/Not enough|enough/.test(er.message) ? 'Enter a valid amount, like 5 or 2.5' : errMsg(er)), 'bad'); }
   busy = false; $('bSwap').disabled = $('bSwapClaim').disabled = false;
@@ -251,15 +283,15 @@ async function resolveContact(input) {
   throw new Error('That doesn’t look like a ValkNet link. Ask your friend to share their invite link from the Chat tab.');
 }
 async function doSend(c, amt, memo, out) {
-  const vault = $('useVault').checked;
-  set(out, spin(vault ? 'Locking the payment in a quantum-resistant vault… (two transactions, about 20 seconds)' : 'Creating a one-time address and sending… (about 10 seconds)'), 'mut');
-  const r = vault ? await V.stealthSendVault(KP, c.meta, amt, memo, V.APP.mint, { gas: c.id === ME.id ? V.VAULT_GAS_SELF : V.VAULT_GAS_LAMPORTS }) : await V.stealthSend(KP, c.meta, amt, memo);
+  set(out, spin('Paying from your quantum vault into a fresh vault only they can open… (about 20 seconds)'), 'mut');
+  await vaultReady();
+  const r = await V.vaultPay(ID.sk, S.vault, KP, c.meta, amt, memo, { persist: saveVault });
   let delivered = false;
   try { await V.sendEnvelope({ k: 'cheque', note: r.note, f: ME.id, ts: Date.now() }, ID.sk, c, undefined, sigOptsFor(c.id)); delivered = true; } catch (_) {}
   const self = c.id === ME.id;
   if (!self) { upsertContact(c); pushMsg(c.id, { dir: 'out', k: 'cheque', text: `You sent ${fmt(amt)} VALK privately`, sig: r.signature, ts: Date.now() }); }
   mark('pay');
-  set(out, `✔ Sent ${fmt(amt)} VALK privately${r.vault ? ' into a quantum-resistant vault (Winternitz signatures)' : ''}. ${txLink(r.signature)}<br>` + (self ? 'It will appear in your <b>Inbox</b> in a few seconds — tap Claim there.' : delivered ? 'Your friend was notified with an encrypted note.' : '<span class="bad">We couldn’t reach the message server. Copy this note and send it to them yourself:</span>') +
+  set(out, `✔ Sent ${fmt(amt)} VALK privately, vault → vault (Winternitz signatures; your change stays in your vault under one-time key #${r.position}). ${txLink(r.signature)}<br>` + (self ? 'It will appear in your <b>Inbox</b> in a few seconds — tap “Move to my vault” there.' : delivered ? 'Your friend was notified with an encrypted note.' : '<span class="bad">We couldn’t reach the message server. Copy this note and send it to them yourself:</span>') +
     (delivered ? '' : `<div class="box mono" style="margin-top:6px">${esc(r.note)}</div>`), 'ok');
   if (self) setTimeout(() => pollOnce(true), 2500);
   refreshBal(); return r;
@@ -271,11 +303,9 @@ $('bSend').onclick = async (e) => {
     const amt = V.toBase($('amt').value || '', 9); if (BigInt(amt) <= 0n) throw new Error('Enter an amount first');
     if (sendMode === 'public') {
       const to = $('toAddr').value.trim(); if (!V.isSolAddr(to)) throw new Error('Paste a valid Solana wallet address');
-      set(out, spin('Sending…'), 'mut');
-      const viaValk = $('feeInValk').checked && $('asset').value === 'valk';
-      let fee = ''; let sig;
-      if (viaValk) { const r = await V.sendValkFeeInValk(KP, to, amt); sig = r.signature; fee = ` (network fee ${fmt(r.fee)} VALK)`; }
-      else sig = $('asset').value === 'sol' ? await V.sendSol(KP, to, amt) : await V.sendValkPublic(KP, to, amt);
+      if (!confirm('⚠ This moves money OUT of your quantum vault to a regular Solana address.\n\nOnce there it is protected only by that wallet’s Ed25519 key, which a future quantum computer could break. It is also fully public.\n\nSend anyway?')) { set(out, 'Cancelled — your money stays in your vault.', 'mut'); busy = false; e.target.disabled = false; return; }
+      set(out, spin('Withdrawing from your vault…'), 'mut'); await vaultReady();
+      const r = await V.vaultWithdrawExternal(ID.sk, S.vault, KP, to, amt, { asset: $('asset').value, persist: saveVault }), sig = r.signature, fee = ' out of your vault';
       mark('pay'); set(out, `✔ Sent ${esc($('amt').value)} ${$('asset').value.toUpperCase()}${esc(fee)}. ${txLink(sig)}`, 'ok');
     } else { const c = await resolveContact($('toAddr').value.trim() || $('toContact').value); await doSend(c, amt, $('memo').value.trim(), out); }
     $('amt').value = ''; $('memo').value = ''; if (pending && pending.type === 'pay') { pending = null; renderPayReq(); } refreshBal();
@@ -284,9 +314,9 @@ $('bSend').onclick = async (e) => {
 };
 async function paySelf() {
   show('wallet'); sendMode = 'stealth'; renderWallet(); $('sendCard').scrollIntoView({ behavior: 'smooth' });
-  const b = await V.getBalances(KP.address).catch(() => null);
-  if (b && b.valk < 1000000000n) { set($('sendOut'), 'You need some test tokens first — tap “Get free test tokens” above.', 'bad'); return; }
-  if (b && b.lamports < 5200000n) { set($('sendOut'), 'You need a little SOL for fees — tap “Get free test tokens” (it includes some).', 'bad'); return; }
+  const b = await refreshBal();
+  if (b && b.vault.valk < 1000000000n) { set($('sendOut'), 'You need some test tokens first — tap “Get free test tokens” above.', 'bad'); return; }
+  if (b && b.fee.lamports + b.vault.sol < 4000000n) { set($('sendOut'), 'You need a little SOL for fees — tap “Get free test tokens” (it includes some).', 'bad'); return; }
   if (busy) return; busy = true;
   try { await doSend(V.parseContact(ME.meta), '1000000000', 'test payment to myself', $('sendOut')); } catch (er) { set($('sendOut'), esc(errMsg(er)), 'bad'); }
   busy = false; renderChecklist();
@@ -328,10 +358,10 @@ function renderCheques() {
   $('dotPriv').style.display = 'none';
   const L = $('chqList');
   if (!S.cheques.length) { L.innerHTML = '<div class="empty"><b>Nothing here yet</b>When someone pays you privately it appears automatically. Want to see it work?<div class="row"><button class="sm" id="emptyTry">Pay myself 1 VALK</button><button class="sm ghost" id="emptyShare">Share my link</button></div></div>'; $('emptyTry').onclick = paySelf; $('emptyShare').onclick = () => share('Pay me privately on ValkNet (practice network)', inviteLink()); return; }
-  L.innerHTML = S.cheques.map((c, i) => `<div class="it" style="cursor:default"><div class="av">${c.vault ? 'ᛟ' : 'ᛉ'}</div><div class="nm"><b>${fmt(c.amount)} VALK ${c.status === 'claimed' ? '<span class="ok">· in your wallet</span>' : c.status === 'vault' ? '<span class="ok">· in your quantum vault</span>' : ''}${c.vault ? ' <span class="pqb" title="Held by a WinterWallet PDA: spending needs a Winternitz (hash-based) one-time signature, not an Ed25519 key">ᛟ Quantum vault</span>' : ''}</b>
+  L.innerHTML = S.cheques.map((c, i) => `<div class="it" style="cursor:default"><div class="av">${c.vault ? 'ᛟ' : 'ᛉ'}</div><div class="nm"><b>${fmt(c.amount)} VALK ${c.status === 'claimed' ? '<span class="ok">· in your vault</span>' : c.status === 'vault' ? '<span class="ok">· in your quantum vault</span>' : ''}${c.vault ? ' <span class="pqb" title="Held by a WinterWallet PDA: spending needs a Winternitz (hash-based) one-time signature, not an Ed25519 key">ᛟ Quantum vault</span>' : ''}</b>
     <small>${c.from && S.contacts[c.from] ? esc(S.contacts[c.from].name || S.contacts[c.from].fp) + ' · ' : ''}${c.memo ? '“' + esc(c.memo) + '” · ' : ''}${new Date(c.ts).toLocaleDateString()}</small>
     <small id="chqb${i}"></small></div>${c.status === 'claimed' ? `<a class="sm" href="${V.explorerAddr(c.vault || c.address)}" target="_blank" rel="noopener">↗</a>`
-      : c.vault ? `<div class="col">${c.status !== 'vault' ? `<button class="sm" data-secure="${i}" title="Rotate the vault to a key only you hold; the VALK stays in the vault">Keep in vault</button>` : ''}<button class="sm pri" data-claim="${i}">Withdraw</button></div>`
+      : c.vault ? `<div class="col">${c.status !== 'vault' ? `<button class="sm" data-secure="${i}" title="Rotate the vault to a key only you hold; the VALK stays in the vault">Keep in vault</button>` : ''}<button class="sm pri" data-claim="${i}">Move to my vault</button></div>`
       : `<button class="sm pri" data-claim="${i}">Claim</button>`}</div>`).join('');
   S.cheques.forEach((c, i) => { if (c.vault && c.status !== 'claimed') vaultStatusLine(c, i); });
   S.cheques.forEach((c, i) => { if (c.status !== 'claimed' && !c.vault) V.getBalances(c.address, c.mint || V.VALK_MINT).then((b) => { const el = $('chqb' + i); if (el) el.textContent = b.valk > 0n ? 'Waiting for you on the blockchain ✓' : 'Waiting for the payment to confirm…'; }).catch(() => {}); });
@@ -345,17 +375,17 @@ function vaultStatusLine(c, i) {
 }
 async function secureVault(i, btn) {
   const c = S.cheques[i]; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Rotating';
-  try { const r = await V.vaultClaim(openedOf(c), ID.sk, { feeKp: KP, mint: c.mint || V.VALK_MINT }); c.status = 'vault'; c.claimTxs = (c.claimTxs || []).concat(r.txs); mark('pay'); save(); toast('Done — the vault now answers only to your Winternitz key'); renderCheques(); }
+  try { c.vst ||= { pos: 1, pending: null }; const r = await V.vaultClaim(openedOf(c), ID.sk, { feeKp: KP, mint: c.mint || V.VALK_MINT, st: c.vst, persist: saveVault }); c.status = 'vault'; c.claimTxs = (c.claimTxs || []).concat(r.txs); mark('pay'); save(); toast('Done — the vault now answers only to your Winternitz key'); renderCheques(); }
   catch (e) { toast(errMsg(e)); btn.disabled = false; btn.textContent = 'Keep in vault'; }
 }
 async function claim(i, btn) {
   const c = S.cheques[i]; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Claiming';
   if (c.vault) {
-    try { const r = await V.vaultClaim(openedOf(c), ID.sk, { dest: KP.address, feeKp: KP, mint: c.mint || V.VALK_MINT }); c.status = 'claimed'; c.claimTxs = (c.claimTxs || []).concat(r.txs); mark('pay'); save(); toast('Done — withdrawn from the vault with a Winternitz signature'); renderCheques(); refreshBal(); }
-    catch (e) { toast(errMsg(e)); btn.disabled = false; btn.textContent = 'Withdraw'; }
+    try { await vaultReady(); c.vst ||= { pos: 1, pending: null }; const r = await V.vaultClaim(openedOf(c), ID.sk, { dest: MV.address, feeKp: KP, mint: c.mint || V.VALK_MINT, st: c.vst, persist: saveVault }); c.status = 'claimed'; c.claimTxs = (c.claimTxs || []).concat(r.txs); mark('pay'); save(); toast('Done — moved into your own quantum vault (Winternitz signature)'); renderCheques(); refreshBal(); }
+    catch (e) { toast(errMsg(e)); btn.disabled = false; btn.textContent = 'Move to my vault'; }
     return;
   }
-  try { const txs = await V.stealthClaim(V.edKeypair(V.b58dec(c.seed)), KP.address, c.mint || V.VALK_MINT); c.status = 'claimed'; c.claimTxs = txs; mark('pay'); save(); toast('Done — the money is in your wallet'); renderCheques(); refreshBal(); }
+  try { await vaultReady(); const txs = await V.stealthClaim(V.edKeypair(V.b58dec(c.seed)), MV.address, c.mint || V.VALK_MINT); c.status = 'claimed'; c.claimTxs = txs; mark('pay'); save(); toast('Done — the money is in your quantum vault'); renderCheques(); refreshBal(); }
   catch (e) { toast(errMsg(e)); btn.disabled = false; btn.textContent = 'Claim'; }
 }
 $('bScan').onclick = () => pollOnce(true);
@@ -594,7 +624,7 @@ function startPoll() { clearInterval(pollT); pollOnce(); pollT = setInterval(() 
 function renderKeys() { renderRelays(); $('kAddr').textContent = KP.address; $('kVid').textContent = V.addrOf(ID.pk); const kr = $('kRunes'); if (kr) kr.textContent = V.selfRuneFingerprint(partyOf(ME.route, V.hexOf(MY_SIG().h))); $('kSk').textContent = S.sk; $('kSol').textContent = S.sol; $('dotKeys').style.display = 'none'; }
 $('bReveal').onclick = () => { const s = $('secrets'); s.style.display = s.style.display === 'none' ? '' : 'none'; };
 $('bBackup').onclick = () => {
-  const b = JSON.stringify({ app: 'valknet', network: 'devnet', v: 1, sk: S.sk, sol: S.sol, name: S.name, prog: S.prog, contacts: S.contacts, cheques: S.cheques, msgs: S.msgs, exported: new Date().toISOString() }, null, 1);
+  const b = JSON.stringify({ app: 'valknet', network: 'devnet', v: 1, sk: S.sk, sol: S.sol, name: S.name, prog: S.prog, contacts: S.contacts, cheques: S.cheques, msgs: S.msgs, vault: S.vault, exported: new Date().toISOString() }, null, 1);
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'application/json' })); a.download = 'valknet-backup.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); mark('backup'); toast('Backup saved — keep it somewhere safe');
 };
 $('bWipe').onclick = () => { if (!confirm('Erase all ValkNet keys, friends and messages from this device? Without a backup they are gone forever.')) return; localStorage.removeItem(KEY); S = null; clearInterval(pollT); show('start'); };

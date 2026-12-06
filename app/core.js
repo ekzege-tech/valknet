@@ -760,7 +760,12 @@ const b64std = (b) => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s
 // ── RPC (devnet only) ──
 const APP = { rpc: DEVNET_RPC, relay: '', mint: VALK_MINT, fetch: (...a) => fetch(...a), sleep: (ms) => new Promise((r) => setTimeout(r, ms)) };
 async function rpc(method, params = []) {
-  const res = await APP.fetch(APP.rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+  let res; // the public devnet RPC rate-limits bursts (HTTP 429): back off and retry (re-sending the same signed bytes is harmless)
+  for (let i = 0; ; i++) {
+    res = await APP.fetch(APP.rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+    if (res.status !== 429 || i >= 5) break;
+    await APP.sleep(800 * 2 ** i);
+  }
   if (!res.ok) throw new Error(`RPC ${method}: HTTP ${res.status}`);
   const j = await res.json(); if (j.error) throw new Error(`RPC ${method}: ${j.error.message}`); return j.result;
 }
@@ -894,6 +899,7 @@ function vaultOf(vseed, sk = null) {
 }
 function vaultKeyAt(v, k) {
   if (k === 0) return v._k0 || vaultPosKey(v.seed, 0);
+  if (v.main) return vaultPosKey(v.seed, k);
   if (k === 1) return vaultPosKey(v.seed, 1);
   if (!v.owner) throw new Error('owner secret required'); return vaultPosKey(v.owner, k);
 }
@@ -933,7 +939,7 @@ async function vaultTokenBalance(v, mint = APP.mint) {
 }
 /** Which key position the vault's stored root belongs to (1 = sender-known claim key, ≥ 2 = owner-only). */
 function vaultFindPosition(v, root, max = VAULT_MAX_POS) {
-  for (let k = 1; k <= max; k++) { if ((k >= 2 && !v.owner)) break; const key = vaultKeyAt(v, k); if (eq(key.root, root)) return { k, key }; }
+  for (let k = 1; k <= max; k++) { if (k >= 2 && !v.owner && !v.main) break; const key = vaultKeyAt(v, k); if (eq(key.root, root)) return { k, key }; }
   return null;
 }
 /** Sender: fund a PQ vault for the recipient's PQ meta. Tx 1 initialises the vault, tx 2 moves VALK into the vault's token account
@@ -950,35 +956,134 @@ async function stealthSendVault(kp, meta, amountBase, memo = '', mint = APP.mint
 /** Recipient: claim a vault cheque. Always rotates the vault to an owner-only key (so the sender can no longer move it).
  *  dest = null → keep the VALK in the vault ("secure"); dest = wallet → withdraw `amount` (default all) to dest's token account.
  *  Fee payer = the cheque's one-time gas key (falls back to feeKp). A partial withdrawal leaves the change in the rotated vault. */
-async function vaultClaim(opened, sk, { dest = null, amount = null, feeKp = null, mint = null } = {}) {
+async function vaultClaim(opened, sk, { dest = null, amount = null, feeKp = null, mint = null, st = null, persist = () => {} } = {}) {
   const n = opened.note; if (!n.vault) throw new Error('not a vault cheque');
   const v = vaultOf(opened.vseed, sk); if (v.address !== n.vault) throw new Error('vault address mismatch');
-  mint = mint || (n.mint === 'SOL' ? APP.mint : n.mint);
-  const acct = await vaultAccount(v.address); if (!acct) throw new Error('vault not initialised yet');
-  const pos = vaultFindPosition(v, acct.root); if (!pos) throw new Error('vault key not found (already moved by someone else?)');
-  const next = vaultKeyAt(v, pos.k + 1);
-  const txs = [], bal = await vaultTokenBalance(v, mint), dAta = dest ? ataOf(dest, mint) : null;
+  mint = mint || (n.mint === 'SOL' ? APP.mint : n.mint); st = st || {};
+  const bal = await vaultTokenBalance(v, mint), dAta = dest ? ataOf(dest, mint) : null;
   const needAta = !!dest && !(await accountExists(dAta));
   let payer = opened.keypair;
   const gas = BigInt((await rpc('getBalance', [payer.address, { commitment: 'confirmed' }])).value);
   if (gas < (needAta ? TOKEN22_ATA_RENT + 2n * LAMPORTS_PER_SIG : 2n * LAMPORTS_PER_SIG)) { if (!feeKp) throw new Error('not enough SOL for the network fee'); payer = feeKp; }
-  let inner = [];
-  if (dest) {
-    const amt = amount == null ? bal.amount : BigInt(amount); if (amt <= 0n || amt > bal.amount) throw new Error('amount');
-    if (needAta) txs.push({ kind: 'ata', signature: await sendIxs(payer, [IX.createAtaIdempotent(payer.address, dAta, dest, mint)]) });
-    inner = [vaultTokenTransfer(v.ata, dAta, v.address, amt)];
-    if (amt === bal.amount) inner.push(vaultCloseToken(v.ata, dest, v.address)); // token-account rent goes back to the recipient
-  }
-  const ix = vaultAdvanceIx(v, pos.key, next.root, inner);
-  txs.push({ kind: dest ? 'withdraw' : 'secure', signature: await sendIxs(payer, [IX.computeLimit(VAULT_ADVANCE_CU), { programId: ix.programId, keys: ix.keys, data: ix.data }]), position: pos.k + 1 });
-  return { txs, vault: v.address, position: pos.k + 1, remaining: dest ? bal.amount - (amount == null ? bal.amount : BigInt(amount)) : bal.amount };
+  const amt = dest ? (amount == null ? bal.amount : BigInt(amount)) : 0n;
+  if (dest && (amt <= 0n || amt > bal.amount)) throw new Error('amount');
+  const all = !!dest && amt === bal.amount, toVault = !!dest && (await vaultAccount(dest).catch(() => null)) !== null;
+  const inner = () => {
+    if (!dest) return [];
+    const ix = [vaultTokenTransfer(v.ata, dAta, v.address, amt)];
+    if (all) { ix.push(vaultCloseToken(v.ata, dest, v.address)); if (toVault) ix.push(winterCloseIx(v.address, dest)); } // emptied: return rent (and the vault account itself, when sweeping into a vault)
+    return ix;
+  };
+  const r = await vaultRun(v, st, inner, { feeKp: payer, persist, pre: needAta ? [IX.createAtaIdempotent(payer.address, dAta, dest, mint)] : [] });
+  const txs = r.txs.map((x) => ({ kind: dest ? (toVault ? 'to-vault' : 'withdraw') : 'secure', signature: x.signature, position: x.position }));
+  return { txs, vault: v.address, position: r.position, closed: all && toVault, remaining: bal.amount - amt };
 }
 /** Status of a vault cheque for the UI: initialised?, balance, and whether only you can spend it now. */
 async function vaultStatus(opened, sk, mint = APP.mint) {
   const v = vaultOf(opened.vseed, sk), acct = await vaultAccount(v.address), bal = await vaultTokenBalance(v, mint);
-  if (!acct) return { address: v.address, initialised: false, amount: bal.amount, ownerOnly: false };
+  if (!acct) return { address: v.address, initialised: false, amount: bal.amount, ownerOnly: false, closed: false };
   const pos = vaultFindPosition(v, acct.root);
   return { address: v.address, initialised: true, amount: bal.amount, position: pos ? pos.k : null, ownerOnly: !!pos && pos.k >= 2 };
+}
+
+// ── One-time-use safety for every vault spend (stealth vaults and the main vault) ──
+// A WOTS key must sign exactly one message. Before an Advance is sent anywhere, the signed instruction is persisted as `pending`
+// (st.pending = { pos, ix, pre }). If the network call fails, the next attempt re-sends the SAME signed instruction (the WOTS
+// preimage has no blockhash, so it can ride in a fresh transaction) instead of signing something new with the same key.
+const ixToJson = (i) => ({ p: i.programId, k: i.keys.map((m) => [m.pubkey, m.isSigner ? 1 : 0, m.isWritable ? 1 : 0]), d: b64u(i.data) });
+const ixFromJson = (j) => ({ programId: j.p, keys: j.k.map(([pubkey, s, w]) => am(pubkey, !!s, !!w)), data: b64uDec(j.d) });
+const canDerive = (v, k) => !!v.main || k < 2 || !!v.owner;
+function vaultFindPositionHint(v, root, hint = 1, max = VAULT_MAX_POS) {
+  const tried = new Set(), check = (k) => { if (k < 1 || tried.has(k) || !canDerive(v, k)) return null; tried.add(k); const key = vaultKeyAt(v, k); return eq(key.root, root) ? { k, key } : null; };
+  for (let k = Math.max(1, hint); k < hint + 24; k++) { const r = check(k); if (r) return r; }
+  for (let k = 1, lim = Math.max(max, hint + 64); k <= lim; k++) { const r = check(k); if (r) return r; }
+  return null;
+}
+async function sendWithPayer(feeKp, ixs) { return sendIxs(feeKp, ixs); }
+/** Execute one Advance on vault v with inner CPIs; st = { pos, pending } (persisted by `persist`). Returns { signature, position, replayed }. */
+async function vaultExec(v, st, inner, { feeKp, persist = () => {}, pre = [] } = {}) {
+  if (!feeKp) throw new Error('fee payer required');
+  const acct = await vaultAccount(v.address); if (!acct) throw new Error('vault not initialised yet');
+  const found = vaultFindPositionHint(v, acct.root, st.pos || 1); if (!found) throw new Error('vault key not found (moved elsewhere?)');
+  if (st.pending && st.pending.pos === found.k) { // an earlier signed spend at this key never landed: send exactly that one, never a new signature
+    const pend = st.pending; if (pend.pre && pend.pre.length) await sendWithPayer(feeKp, pend.pre.map(ixFromJson)).catch(() => {});
+    const signature = await sendWithPayer(feeKp, [IX.computeLimit(VAULT_ADVANCE_CU), ixFromJson(pend.ix)]);
+    st.pos = found.k + 1; st.pending = null; persist(st); return { signature, position: st.pos, replayed: true };
+  }
+  st.pending = null;
+  const next = vaultKeyAt(v, found.k + 1), ix = vaultAdvanceIx(v, found.key, next.root, inner), plain = { programId: ix.programId, keys: ix.keys, data: ix.data };
+  st.pending = { pos: found.k, ix: ixToJson(plain), pre: pre.map(ixToJson) }; st.pos = found.k; persist(st);
+  if (pre.length) await sendWithPayer(feeKp, pre);
+  const signature = await sendWithPayer(feeKp, [IX.computeLimit(VAULT_ADVANCE_CU), plain]);
+  st.pos = found.k + 1; st.pending = null; persist(st);
+  return { signature, position: st.pos, replayed: false };
+}
+/** vaultExec that, if it first had to replay an older pending spend, then runs the new one (inner built after the replay). */
+async function vaultRun(v, st, buildInner, opts) {
+  let r = await vaultExec(v, st, await buildInner(), opts); const out = [r];
+  if (r.replayed) { r = await vaultExec(v, st, await buildInner(), opts); out.push(r); }
+  return { signature: r.signature, position: r.position, txs: out };
+}
+// inner WinterWallet CPIs (the vault PDA is promoted to signer by the program)
+const winterWithdrawIx = (wallet, receiver, lamports) => ({ programId: WINTER_PROGRAM, keys: [am(wallet, false, true), am(receiver, false, true)], data: cat(Uint8Array.of(2), u64le(lamports)) });
+const winterCloseIx = (wallet, receiver) => ({ programId: WINTER_PROGRAM, keys: [am(wallet, false, true), am(receiver, false, true)], data: Uint8Array.of(3) });
+
+// ── Main vault: the user's own balance lives here (VALK in the PDA's token account, SOL as PDA lamports above rent) ──
+// Every key position (0 = id, 1, 2, …) derives from HKDF(identity secret, "valknet/vault/v1/main"); nobody else knows any of them.
+// The Ed25519 wallet key is only the network-fee payer (small SOL), refilled from the vault when it runs low.
+const INFO_VMAIN = enc8.encode('valknet/vault/v1/main');
+const VAULT_RENT = 1343280n /* fallback (mainnet-style rent); the live value comes from vaultRent() */, FEE_TARGET = 10000000n, FEE_LOW = 6000000n; // 0.01 SOL kept on the fee key; refill below 0.006
+const mainVaultOf = (sk) => { const seed = hkdf(Uint8Array.from(sk), new Uint8Array(0), INFO_VMAIN, 32); return { ...vaultOf(seed), main: true, owner: null }; };
+/** Create the main vault (Initialize, fee payer pays ≈0.00134 SOL rent) and its VALK token account if missing. */
+async function ensureMainVault(sk, feeKp, mint = APP.mint) {
+  const v = mainVaultOf(sk), txs = [];
+  if (!(await vaultAccount(v.address))) txs.push(await sendIxs(feeKp, [IX.computeLimit(VAULT_INIT_CU), vaultInitIx(feeKp.address, v)]));
+  if (!(await accountExists(v.ata))) txs.push(await sendIxs(feeKp, [IX.createAtaIdempotent(feeKp.address, v.ata, v.address, mint)]));
+  return { vault: v, txs };
+}
+let vaultRentCache = null; // rent-exempt minimum for the 65-byte vault account, read from the cluster (it is not a constant across clusters)
+async function vaultRent() { if (vaultRentCache == null) { try { vaultRentCache = BigInt(await rpc('getMinimumBalanceForRentExemption', [VAULT_ACCOUNT_LEN])); } catch (_) { return VAULT_RENT; } } return vaultRentCache; }
+async function mainVaultBalances(sk, mint = APP.mint) {
+  const v = mainVaultOf(sk), [acct, tok, rent] = await Promise.all([vaultAccount(v.address).catch(() => null), vaultTokenBalance(v, mint), vaultRent()]);
+  const lamports = acct ? acct.lamports : BigInt((await rpc('getBalance', [v.address, { commitment: 'confirmed' }])).value);
+  return { address: v.address, initialised: !!acct, valk: tok.amount, decimals: tok.decimals, lamports, sol: acct ? (lamports > rent ? lamports - rent : 0n) : lamports };
+}
+/** Move everything from the Ed25519 wallet into the main vault: all VALK (wallet token account closed), SOL above the fee reserve. */
+async function migrateToVault(kp, sk, { keep = FEE_TARGET, mint = APP.mint } = {}) {
+  const { vault: v, txs } = await ensureMainVault(sk, kp, mint), b = await getBalances(kp.address, mint), ixs = [];
+  if (b.valk > 0n) ixs.push(IX.transferChecked(ataOf(kp.address, mint), mint, v.ata, kp.address, b.valk, b.decimals || VALK_DECIMALS), IX.closeAccount(ataOf(kp.address, mint), kp.address, kp.address));
+  const after = b.lamports + (b.valk > 0n ? TOKEN22_ATA_RENT : 0n) - 2n * LAMPORTS_PER_SIG, sol = after > keep ? after - keep : 0n;
+  if (sol > 100000n) ixs.push(IX.systemTransfer(kp.address, v.address, sol));
+  if (ixs.length) txs.push(await sendIxs(kp, ixs));
+  return { vault: v.address, valk: b.valk, sol, txs };
+}
+/** Refill the fee key from vault SOL when it is low (Advance with the program's own lamport Withdraw). */
+async function topUpFeeKey(sk, st, feeKp, { persist, target = FEE_TARGET, low = FEE_LOW } = {}) {
+  const fee = BigInt((await rpc('getBalance', [feeKp.address, { commitment: 'confirmed' }])).value); if (fee >= low) return null;
+  const v = mainVaultOf(sk), b = await mainVaultBalances(sk); const amt = (target - fee) < b.sol ? target - fee : b.sol;
+  if (amt < 100000n || fee < 3n * LAMPORTS_PER_SIG) return null;
+  return vaultRun(v, st, () => [winterWithdrawIx(v.address, feeKp.address, amt)], { feeKp, persist });
+}
+/** Vault → vault private payment: sender's main vault pays straight into the recipient's fresh stealth vault (from the PQ meta).
+ *  The VALK never touches an Ed25519 owner account; change stays in the sender's vault under the next key. */
+async function vaultPay(sk, st, feeKp, meta, amountBase, memo = '', { persist, mint = APP.mint } = {}) {
+  if (!meta.trim().startsWith(META_PQ)) throw new Error('a valk-stealth-pq: contact is required');
+  const me = mainVaultOf(sk), bal = await vaultTokenBalance(me, mint), amt = BigInt(amountBase);
+  if (bal.amount < amt) throw new Error('Not enough VALK in your vault');
+  const s = stealthCreatePQ(meta), rv = vaultOf(s.vseed);
+  const initSig = await sendIxs(feeKp, [IX.computeLimit(VAULT_INIT_CU), vaultInitIx(feeKp.address, rv)]);
+  const r = await vaultRun(me, st, () => [vaultTokenTransfer(me.ata, rv.ata, me.address, amt)], { feeKp, persist, pre: [IX.createAtaIdempotent(feeKp.address, rv.ata, rv.address, mint)] });
+  const note = buildNote({ E: s.E, ct: s.ct, address: s.address, mint, amount: String(amt), memo, sig: r.signature, vault: rv.address });
+  return { note, signature: r.signature, initSig, vault: rv.address, from: me.address, position: r.position, route: s.route, pq: true };
+}
+/** Withdraw from the main vault to an EXTERNAL address (Ed25519 owner — not quantum-safe once it lands there). */
+async function vaultWithdrawExternal(sk, st, feeKp, to, amountBase, { asset = 'valk', persist, mint = APP.mint } = {}) {
+  if (!isSolAddr(to)) throw new Error('address');
+  const v = mainVaultOf(sk), amt = BigInt(amountBase);
+  if (asset === 'sol') { const b = await mainVaultBalances(sk); if (b.sol < amt) throw new Error('Not enough SOL in your vault'); return vaultRun(v, st, () => [winterWithdrawIx(v.address, to, amt)], { feeKp, persist }); }
+  const bal = await vaultTokenBalance(v, mint); if (bal.amount < amt) throw new Error('Not enough VALK in your vault');
+  const dst = ataOf(to, mint), pre = (await accountExists(dst)) ? [] : [IX.createAtaIdempotent(feeKp.address, dst, to, mint)];
+  return vaultRun(v, st, () => [vaultTokenTransfer(v.ata, dst, v.address, amt)], { feeKp, persist, pre });
 }
 
 // ── Chat & cheque envelopes over the ciphertext-only relay ──
@@ -1302,15 +1407,15 @@ async function requestFaucet(kp) {
 
 // ── Fee-sponsored faucet: the faucet is the fee payer, creates the user's token account and drips a little SOL, so a wallet with 0 SOL can start ──
 const FAUCET_DRIP = 6000000n, FAUCET_MIN_SOL = 9000000n;
-function sponsoredFaucetIxs(user, faucetAddr, amount, drip = FAUCET_DRIP) {
-  const mine = ataOf(user, VALK_MINT);
-  return [IX.createAtaIdempotent(faucetAddr, mine, user, VALK_MINT),
+function sponsoredFaucetIxs(user, faucetAddr, amount, drip = FAUCET_DRIP, valkOwner = user) {
+  const mine = ataOf(valkOwner, VALK_MINT); // valkOwner = the user's vault PDA: test VALK lands straight in the vault
+  return [IX.createAtaIdempotent(faucetAddr, mine, valkOwner, VALK_MINT),
     IX.transferChecked(ataOf(faucetAddr, VALK_MINT), VALK_MINT, mine, faucetAddr, BigInt(amount), VALK_DECIMALS),
     IX.systemTransfer(faucetAddr, user, BigInt(drip))];
 }
 const codeErr = (code, msg) => Object.assign(new Error(msg), { code });
 /** The user signs nothing and needs no SOL. The app rebuilds the exact message itself and only attaches the faucet's signature. */
-async function requestSponsored(kp) {
+async function requestSponsored(kp, vault = null) {
   const info = await relayJson('/api/faucet');
   const [pool, mine0] = await Promise.all([getBalances(info.address, VALK_MINT), getBalances(kp.address, VALK_MINT)]);
   if (pool.valk < BigInt(info.amount)) throw codeErr('EMPTY', 'The test-token tap is empty right now. Please try again later.');
@@ -1318,9 +1423,9 @@ async function requestSponsored(kp) {
   const amount = BigInt(info.amount), drip = BigInt(info.drip || FAUCET_DRIP);
   if (amount <= 0n || amount > 10000000000000n || drip > 20000000n || !isSolAddr(info.address)) throw new Error('unexpected faucet response');
   const { value } = await rpc('getLatestBlockhash', [{ commitment: 'confirmed' }]);
-  const j = await relayJson('/api/faucet', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: kp.address, blockhash: value.blockhash, mode: 'sponsored' }) });
+  const j = await relayJson('/api/faucet', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: kp.address, blockhash: value.blockhash, mode: 'sponsored', ...(vault ? { vault } : {}) }) });
   if (j.faucet !== info.address || j.blockhash !== value.blockhash) throw new Error('unexpected faucet response');
-  const { message, signerKeys } = compileMessage(info.address, sponsoredFaucetIxs(kp.address, info.address, amount, drip), value.blockhash);
+  const { message, signerKeys } = compileMessage(info.address, sponsoredFaucetIxs(kp.address, info.address, amount, drip, vault || kp.address), value.blockhash);
   if (signerKeys.length !== 1 || signerKeys[0] !== info.address) throw new Error('unexpected faucet signers');
   const sigBytes = b58dec(j.signature), raw = cat(cu16(1), sigBytes, message), signature = b58enc(sigBytes);
   await rpc('sendTransaction', [b64std(raw), { encoding: 'base64', preflightCommitment: 'confirmed' }]);
@@ -1384,6 +1489,7 @@ function parseSwapRequest(b) {
   const t = swapTokenOf(String(b.symbol));
   if (action === 'claim' && (t.native || !t.claim)) throw new Error(b.symbol + ' is not claimable here — get devnet SOL from a public faucet');
   const r = { action, address: b.address, symbol: b.symbol, blockhash: b.blockhash };
+  if (b.dest != null) { if (action !== 'swap' || !isSolAddr(String(b.dest))) throw new Error('invalid destination'); r.dest = b.dest; } // VALK owner (the user's vault PDA)
   if (action === 'swap') { if (!/^\d{1,20}$/.test(String(b.amount))) throw new Error('invalid amount'); r.amountIn = BigInt(b.amount); r.out = swapQuote(b.symbol, r.amountIn).out; }
   return r;
 }
@@ -1394,14 +1500,14 @@ function claimIxs(user, faucet, sym) {
 }
 /** Atomic devnet swap: user sends the asset to the treasury (user signs), treasury sends VALK back (faucet signs). Fee payer = faucet.
  *  Native SOL is a System transfer to the treasury address (no wrap). Test tokens are Token-2022 transferChecked. */
-function swapIxs(user, faucet, sym, amountIn) {
-  const t = swapTokenOf(sym), { out } = swapQuote(sym, amountIn), mine = ataOf(user, VALK_MINT);
+function swapIxs(user, faucet, sym, amountIn, dest = user) {
+  const t = swapTokenOf(sym), { out } = swapQuote(sym, amountIn), mine = ataOf(dest, VALK_MINT);
   const pay = t.native ? IX.systemTransfer(user, faucet, BigInt(amountIn))
     : IX.transferChecked(ataOf(user, t.mint), t.mint, ataOf(faucet, t.mint), user, BigInt(amountIn), t.decimals);
-  return [IX.createAtaIdempotent(faucet, mine, user, VALK_MINT), pay,
+  return [IX.createAtaIdempotent(faucet, mine, dest, VALK_MINT), pay,
     IX.transferChecked(ataOf(faucet, VALK_MINT), VALK_MINT, mine, faucet, out, VALK_DECIMALS)];
 }
-const swapRequestMessage = (r, faucet) => compileMessage(faucet, r.action === 'claim' ? claimIxs(r.address, faucet, r.symbol) : swapIxs(r.address, faucet, r.symbol, r.amountIn), r.blockhash);
+const swapRequestMessage = (r, faucet) => compileMessage(faucet, r.action === 'claim' ? claimIxs(r.address, faucet, r.symbol) : swapIxs(r.address, faucet, r.symbol, r.amountIn, r.dest || r.address), r.blockhash);
 
 // ── Pay network fees in VALK: the relay is fee payer, the user's own transfers + a VALK fee to the treasury ride in one transaction ──
 function decodeLegacyMessage(msg) {
@@ -1470,7 +1576,7 @@ async function sendValkFeeInValk(kp, to, amountBase) {
 
 // ── Swap client: provider chosen by SWAP_CONFIG (devnet treasury demo | Jupiter on mainnet) ──
 async function swapInfo() { return relayJson('/api/swap'); }
-async function swapRequest(kp, action, symbol, amountIn) {
+async function swapRequest(kp, action, symbol, amountIn, dest = null) {
   const info = await swapInfo(); if (!isSolAddr(info.address)) throw new Error('unexpected swap response');
   const t = swapTokenOf(symbol); if (action === 'claim' && (t.native || !t.claim)) throw new Error(symbol + ' is not claimable here — get devnet SOL from a public faucet');
   const fetches = [getBalances(info.address, VALK_MINT), getBalances(kp.address, t.native ? undefined : t.mint)];
@@ -1485,7 +1591,7 @@ async function swapRequest(kp, action, symbol, amountIn) {
     if (have < BigInt(amountIn)) throw new Error(t.native ? 'You don’t have enough SOL. Get practice SOL at faucet.solana.com (devnet), then try again.' : `You don’t have enough ${symbol}. Get free ${symbol} first.`);
   }
   const { value } = await rpc('getLatestBlockhash', [{ commitment: 'confirmed' }]);
-  const req = { action, address: kp.address, symbol, blockhash: value.blockhash, ...(action === 'swap' ? { amount: String(amountIn) } : {}) };
+  const req = { action, address: kp.address, symbol, blockhash: value.blockhash, ...(action === 'swap' ? { amount: String(amountIn), ...(dest ? { dest } : {}) } : {}) };
   const j = await relayJson('/api/swap', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(req) });
   if (j.faucet !== info.address || j.blockhash !== value.blockhash) throw new Error('unexpected swap response');
   const { message, signerKeys } = swapRequestMessage({ ...req, ...(action === 'swap' ? { amountIn: BigInt(amountIn) } : {}) }, info.address);
@@ -1516,7 +1622,7 @@ async function jupiterSwap(kp, symbol, amountIn) {
   if (sig.error) throw new Error(sig.error.message); return { signature: sig.result, amount: BigInt(quote.outAmount) };
 }
 /** One entry point for the UI: devnet demo treasury today, Jupiter on mainnet later. */
-function swapToValk(kp, symbol, amountIn) { return swapNet().provider === 'jupiter' ? jupiterSwap(kp, symbol, amountIn) : swapRequest(kp, 'swap', symbol, amountIn); }
+function swapToValk(kp, symbol, amountIn, dest = null) { return swapNet().provider === 'jupiter' ? jupiterSwap(kp, symbol, amountIn) : swapRequest(kp, 'swap', symbol, amountIn, dest); }
 
 // ── Share links: #c=<contact id>&n=<name> (invite), #pay=<contact id>&a=<amount>&m=<memo>&n=<name> (payment request) ──
 const cleanText = (x, n) => String(x || '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, n);
@@ -1543,6 +1649,7 @@ if (typeof globalThis !== 'undefined') globalThis.VALK = {
   requestFaucet, requestSponsored, sponsoredFaucetIxs, FAUCET_DRIP, FAUCET_MIN_SOL, parseLink, makeLink, parseScannedText, mailboxOf, contactIdOf, parseContact, myContact, sealEnvelope, openEnvelope, verifySender, relayPost, relayFetch, dirPut, dirGet, sendEnvelope,
   clampRelayExp, purgeExpiredMsgs, CHAT_TTL, RELAY_MAX_TTL_MS, edVerify, edDecode, REGISTRY_PUB, REGISTRY_URLS, normRelayUrl, relayKey, relayPool, pickRelays, relayPostAt, relayPostMulti, relayFetchMulti, packetHash,
   SWAP_CONFIG, swapNet, swapTokenOf, swapQuote, claimBase, parseSwapRequest, swapRequestMessage, claimIxs, swapIxs, faucetValkAta, decodeLegacyMessage, verifyFeePayerMessage, feePayerPayIxs, sendValkFeeInValk, swapInfo, requestTestToken, swapToValk, signSerializedTx, accountExists,
+  vaultExec, vaultRun, vaultFindPositionHint, ixToJson, ixFromJson, winterWithdrawIx, winterCloseIx, mainVaultOf, ensureMainVault, mainVaultBalances, vaultRent, migrateToVault, topUpFeeKey, vaultPay, vaultWithdrawExternal, VAULT_RENT, FEE_TARGET, FEE_LOW,
   WINTER_PROGRAM, VAULT_GAS_LAMPORTS, VAULT_GAS_SELF, WOTS_N, WOTS_SIG_LEN, wotsKey, wotsSign, wotsRecover, wotsVerify, wotsMerklize, wotsSteps, vaultOf, vaultKeyAt, vaultPda, vaultInitIx, vaultAdvanceIx, vaultTokenTransfer, vaultCloseToken, vaultAccount, vaultTokenBalance, vaultFindPosition, stealthSendVault, vaultClaim, vaultStatus,
   MLDSA, REGISTRY_PQ_HASH, sigIdOf, sigPkHash, hybridSign, hybridVerify, envelopeSigMsg, SIGPK_LEN, HSIG_LEN, b64u, b64uDec, RUNE_FP_TAG2,
   receiptKey, makeReceipt, verifyReceipt, receiptMessage, epochOf, EPOCH_MS, sendReceipts, verifyRegistry, loadRegistry, relayCheck, dirPutAll, dirGetAny, unhex, VALK_MINT, TOKEN22, DEVNET_RPC, GAS_LAMPORTS, META_PQ, PQ_MAGIC,

@@ -28,7 +28,9 @@
     "registry:sign": "node tools/registry-sign.mjs",
     "vault:e2e": "node tools/pq-vault-devnet-e2e.mjs",
     "vault:ui-e2e": "node tools/app-vault-ui-e2e.mjs",
-    "vendor:mldsa": "node tools/build-mldsa-vendor.mjs"
+    "vendor:mldsa": "node tools/build-mldsa-vendor.mjs",
+    "vault:pay-e2e": "node tools/vault-pay-devnet-e2e.mjs",
+    "vault:main-ui-e2e": "node tools/app-main-vault-ui-e2e.mjs"
   },
   "dependencies": {
     "@noble/post-quantum": "0.7.1"

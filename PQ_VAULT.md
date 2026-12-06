@@ -66,21 +66,87 @@ deposit [3sJEbkvq…wd3FbLT4](https://explorer.solana.com/tx/3sJEbkvqR6zJ4XHgvFf
 
 Measured compute: Initialize ≈ 427k CU, Advance ≈ 270k–460k CU (limit set to 1M); transactions 1045–1197 bytes (limit 1232).
 
+## Main vault: your balance lives in the vault (default, Dec 6)
+
+Every ValkNet wallet now keeps its money in its **own main vault**, not on the Ed25519 key.
+
+- **Keys.** mainSeed = HKDF(identity secret, "valknet/vault/v1/main"). Every WOTS position (0 = vault id, 1, 2, …) derives from it,
+  so only the owner knows any key. The PDA is a normal WinterWallet account. VALK sits in the PDA's Token-2022 account. SOL is the
+  PDA's lamports above rent; it is paid out with WinterWallet `Withdraw` (CPI inside `Advance`).
+- **Fee key.** The old Ed25519 wallet key only pays network fees and rent. It keeps about 0.01 practice SOL and is refilled from the
+  vault (`topUpFeeKey`) when it drops below 0.006. Anything above that, and any VALK that arrives on it, is moved into the vault
+  automatically (`migrateToVault`, also the one-time migration for existing wallets).
+- **Vault → vault payments** (`vaultPay`). The fee key initialises a fresh stealth vault for the recipient (from their PQ meta) and
+  creates its token account. The sender's main vault then signs one `Advance` with a Token-2022 `Transfer` from main-vault ATA to
+  stealth-vault ATA. The change stays in the main vault under the next WOTS key. The one-time Ed25519 stealth address gets no gas
+  and holds nothing.
+- **Receiving** (`vaultClaim` with `dest` = own main vault). The recipient's stealth-vault `Advance` transfers everything to their
+  main-vault ATA, closes the stealth token account into the main vault, and `Close`s the stealth vault itself. The rent the sender's
+  fee key paid ends up as SOL in the recipient's vault.
+- **Faucet / swap.** `/api/faucet` (sponsored) takes an optional `vault`, and `/api/swap` takes an optional `dest`. VALK is
+  delivered to the vault's token account; the worker signs exactly the message the client rebuilds. For SOL → VALK, the SOL leg is
+  signed by the fee key, so the app first withdraws that amount from the vault to the fee key. Other test tokens (tUSDT, …) are held
+  on the fee key until swapped. There is no VALK → SOL path in the demo swap.
+- **Withdraw to address.** This sends VALK or SOL out of the vault to an outside address, after an explicit warning that it leaves
+  quantum-resistant custody.
+
+### Never reusing a one-time key
+
+A WOTS key must sign only one message. `vaultExec` saves the signed `Advance` (`pending`) in local storage **before** anything is
+sent. If the send fails or the tab dies, the next action re-sends **exactly those bytes**: the WinterWallet preimage has no
+blockhash, so the same instruction fits in a new transaction. Only after that does it sign the new action with the next key. The
+position is always re-read from the on-chain root. Tests: `test/pq-main-vault.test.js` (replay is byte-identical, stale hints,
+routing).
+
+Remaining edge case: if you restore an **older backup** that predates an unsent pending spend, or run the same wallet on two devices
+at once, a key could sign two different messages. That weakens WOTS for that key. The vault chain itself is fully recoverable from
+the identity secret alone, because positions are found from the on-chain root. The backup file now also carries `vault`
+(`pos`, `pending`) and each cheque's vault state.
+
+### Live devnet proof: vault → vault (2026-12-06, Asia/Vladivostok)
+
+`node tools/vault-pay-devnet-e2e.mjs --payer <keypair>`, using the same `app/core.js` as the browser:
+
+| step | tx |
+|---|---|
+| old-style wallet funded (3 VALK + SOL on the Ed25519 key) | [Li3QdxXf…nGFw7tM2](https://explorer.solana.com/tx/Li3QdxXfQNaxpzCTPQUAGcpdy1cqFBH7uqgpt4zqfVcMmdfD9WmUJgbcJz1grT5uUes7DoSgbiWsDVNnGFw7tM2?cluster=devnet) |
+| migration: Initialize main vault `GaSd3EtL…zd7A` | [3WK3JUhz…FJKMJdRd](https://explorer.solana.com/tx/3WK3JUhzHg3Y8W8AUsSg6Rd3qvNJhCCvJ1LmSEJ4BCRent5Sx24s8ekYY3XQpNgA24jSEXTcKVox7n14FJKMJdRd?cluster=devnet) |
+| migration: VALK + SOL moved into the vault, Ed25519 token account closed | [5yFD3pdK…s6hHZGWW](https://explorer.solana.com/tx/5yFD3pdKrWiVD79djFBqZFUh2xvKBdhuigcogAnHtPy4qcdLWdUjPUGx3fmY7mp1Jxd6zbvLhxxLBRWzs6hHZGWW?cluster=devnet) |
+| recipient stealth vault Initialize | [3ex6LLJq…QBcGVGHb](https://explorer.solana.com/tx/3ex6LLJqv12JrQkaktzJcjFh5bhq38a5ZVMzovk3h2ssgujrEtCp8z91crjE4m5Xjt28ZaZhh3LjrfRNQBcGVGHb?cluster=devnet) |
+| **sender vault Advance: Transfer 1 VALK → recipient stealth vault** (change stays, key #1 → #2) | [3J4BtYGi…AtaYcWHG](https://explorer.solana.com/tx/3J4BtYGihfh9GkAfnx9XQvMhpMdjJKcV3fhQfnjTc4uA7JGDs9rtg59yztfTSRdosZc2ekR5fWGHQ7yJAtaYcWHG?cluster=devnet) |
+| **recipient stealth vault Advance: → own main vault + close ATA + Close vault** | [4JKRQq4m…Ksfce6AG](https://explorer.solana.com/tx/4JKRQq4mNbAwajB4g7F9RnNVjXhRLrqrkoVFqzRDdEoHzH94EYBHBPMrns5uq7xCYXWhTv1KZFRd8UDoKsfce6AG?cluster=devnet) |
+| fee-key refill: vault Advance → WinterWallet Withdraw SOL | [2QRFiHMP…TsDUTsKm](https://explorer.solana.com/tx/2QRFiHMPe1cTRmuzHbdfu3MVDiqA62aPPQnzhcv7ApdxaXqtMQdvV1fg75uafC1ff7eUJEbpVhVfHgf2TsDUTsKm?cluster=devnet) |
+| withdraw to an external address | [4jrURdir…vDhqvrZb](https://explorer.solana.com/tx/4jrURdir2jTWx4H58WNBR4vJ2rVAhW4UPqfC7sJnEqSgbWGhw9zBi7ahn5FFaeeXcgHdpsEBsDYntRYpvDhqvrZb?cluster=devnet) |
+
+The same flow ran through the deployed app in headless Chrome
+(`node tools/app-main-vault-ui-e2e.mjs https://valknet-app.valknet.workers.dev/ <keypair> app-shots/main-vault --faucet`). It covered
+automatic migration, free test VALK delivered into the vault, "Try it on myself" vault → vault
+([2bGtoZeL…8rnK6Tt8](https://explorer.solana.com/tx/2bGtoZeLkETd8xB2aaGMMzoz9G2RBsET8uomGBPrjT5VXrxPpRNAy6bpabDGJXqCR7848SQwHEwsdxsg8rnK6Tt8?cluster=devnet)),
+Inbox "Move to my vault"
+([L8ucUZj1…P3DnHD5R](https://explorer.solana.com/tx/L8ucUZj1f47FCceTNE4umr1qKey9YPvvtFqJYfCghPASKmHWURhnU9JS7cpW95zJKWBhT9Kq77DvEZiP3DnHD5R?cluster=devnet)),
+and a warned withdraw to an address
+([4QQ7jrUQ…i57f5K6W](https://explorer.solana.com/tx/4QQ7jrUQULUQcSQXJAQ87P3p2qsyNMVfhuG1VBumcj6pU8MMMRgFcv4okCnLpLNfQxKctEonReHr3Yfdi57f5K6W?cluster=devnet)).
+Screenshots: `app-shots/main-vault-*.png`.
+
+Cost per private payment, paid by the sender's fee key: the rent for the stealth vault and its token account (≈0.0013 SOL at
+today's devnet rent), plus about 3 transaction fees. The recipient's vault gets that rent back when they move the payment in.
+
 ## What is and isn't quantum-safe (honest)
 
 | part | protection |
 |---|---|
 | Chat, cheques, onion layers | hybrid X25519 + ML-KEM-768 encryption (FIPS 203) — "store now, decrypt later" resistant |
 | Link between a stealth payment and the recipient | hybrid KEM — resistant |
-| **VALK inside a quantum vault** | **Winternitz one-time signatures (SHA-256) — resistant**; no Ed25519 key controls it |
+| **Your balance (main vault) and VALK in stealth vaults** | **Winternitz one-time signatures (SHA-256) — resistant**; no Ed25519 key controls it. Payments go vault → vault. |
 | Who sent a chat message / cheque | hybrid **Ed25519 + ML-DSA-65** (FIPS 204) signature on every envelope, signing key pinned on first use and covered by safety runes v2 |
 | Relay registry | hybrid Ed25519 + ML-DSA-65 signature, ML-DSA key pinned in the app |
-| Your regular ValkNet wallet, the fee payer, classic (non-vault) stealth payments | **Ed25519 — not quantum-safe.** Solana itself only verifies Ed25519 transaction signatures. Withdrawing from the vault to your wallet puts the money back under Ed25519. |
+| The fee key (≈0.01 SOL for fees), Solana consensus/validators, test tokens other than VALK before a swap, old classic (non-vault) cheques until claimed | **Ed25519 — not quantum-safe.** Solana itself only accepts Ed25519 transaction signatures. "Withdraw to address" puts money back under Ed25519 (the app warns). |
 | SOL "gas" on the one-time key, rent lamports | Ed25519 / program-owned — small amounts, not protected |
 | Relay delivery receipts | Ed25519 per-day keys (accounting only, no funds) |
 | Token mint / program upgrade authorities | Ed25519 (VALK mint authority is disabled; WinterWallet's upgrade authority is Blueshift's) |
 
-Other limits: devnet alpha, not audited (neither ValkNet nor WinterWallet is formally audited). The sender knows keys #0–#1 until the
-recipient's first rotation, exactly like the classic stealth seed, so claim or "Keep in vault" soon. Signed chat envelopes are
+Other limits: devnet alpha, not audited (neither ValkNet nor WinterWallet is formally audited). The sender knows a stealth vault's keys #0–#1 until the
+recipient moves it into their main vault (one tap in the Inbox), exactly like the classic stealth seed. Your main vault is one
+persistent address, so on-chain observers can link your own vault's payments to each other, just as with a regular wallet. Signed chat envelopes are
 larger (≈30 KB on the wire per message, ≈42 KB while the public key is still being sent) because ML-DSA-65 signatures are 3309 bytes
 and everything is rune-encoded. Amounts and the sender's wallet stay visible on-chain.

@@ -22,9 +22,10 @@ This is a public **devnet alpha** — not a mainnet product, not a token sale, a
 |---|---|
 | ✅ Messages, cheques, onion layers | hybrid X25519 + ML-KEM-768 encryption |
 | ✅ Who sent a message or cheque | hybrid Ed25519 + ML-DSA-65 signature on every envelope; key pinned on first use, covered by safety runes v2 |
-| ✅ Stealth VALK in the **ᛟ quantum vault** (default in the app) | held by a [WinterWallet](https://github.com/blueshift-gg/winterwallet) PDA with no private key; every withdrawal needs a one-time Winternitz (SHA-256) signature verified on-chain — [`PQ_VAULT.md`](PQ_VAULT.md), live devnet transactions included |
+| ✅ **Your balance** (VALK and SOL) | lives in your own **ᛟ main vault**: a [WinterWallet](https://github.com/blueshift-gg/winterwallet) PDA with no private key. Every spend needs a one-time Winternitz (SHA-256) signature verified on-chain, and the vault rotates to the next key each time. Old wallets migrate automatically. Free test VALK and swaps land straight in the vault. — [`PQ_VAULT.md`](PQ_VAULT.md) |
+| ✅ Private payments | **vault → vault**: your vault pays straight into a fresh stealth vault only the recipient can open, and they sweep it into their own main vault (the stealth vault is closed). The VALK never sits on an Ed25519 address. Live devnet transactions are in [`PQ_VAULT.md`](PQ_VAULT.md). |
 | ✅ Relay registry | hybrid Ed25519 + ML-DSA-65 |
-| ❌ Your regular wallet, fee payers, classic (non-vault) stealth payments | Ed25519, because Solana itself only verifies Ed25519 transaction signatures. Withdrawing from the vault to your wallet puts funds back under Ed25519. |
+| ❌ The **fee key** (pays network fees, keeps ≈0.01 SOL), Solana consensus/validators | Ed25519, because Solana itself only accepts Ed25519 transaction signatures. **Withdraw to address** (out of the vault to an outside wallet) puts funds back under Ed25519, and the app warns before doing it. Test tokens other than VALK (tUSDT, …) are held on the fee key before a swap. |
 
 Nothing here is audited; it is a devnet alpha. Details and remaining limits: [`PQ_VAULT.md`](PQ_VAULT.md), [`POST_QUANTUM.md`](POST_QUANTUM.md).
 
@@ -36,7 +37,7 @@ The detailed sections below are in Russian. An English translation of the rest o
 
 ```
 cd /workspace/valknet
-npm ci && npm test            # 143 теста (юнит + интеграционные), в т.ч. ML-KEM-768 ⇄ OpenSSL, WOTS ⇄ WinterWallet (Rust), ML-DSA-65
+npm ci && npm test            # 150 тестов (юнит + интеграционные), в т.ч. ML-KEM-768 ⇄ OpenSSL, WOTS ⇄ WinterWallet (Rust), ML-DSA-65
 VALKNET_MLKEM=js npm test     # то же на чистом JS ML-KEM-768
 node bin/valknet.js demo      # 4 узла (Odin, Heimdall, Loki, Freya) + VALK + дашборд → http://localhost:7742
 ```
