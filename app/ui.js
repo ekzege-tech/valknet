@@ -216,7 +216,7 @@ async function refreshBal() {
   try {
     const [v, k] = await Promise.all([V.mainVaultBalances(ID.sk), V.getBalances(KP.address)]);
     $('balSol').textContent = fmt(v.sol); $('balValk').textContent = fmt(v.valk, v.decimals); $('balFee').textContent = fmt(k.lamports);
-    S.lastBal = { sol: String(v.sol), valk: String(v.valk), fee: String(k.lamports), feeValk: String(k.valk) }; save(); renderChecklist();
+    S.lastBal = { sol: String(v.sol), valk: String(v.valk), fee: String(k.lamports), feeValk: String(k.valk), at: Date.now() }; save(); renderChecklist();
     const loose = k.valk > 0n || k.lamports > V.FEE_TARGET + 3000000n;
     $('migLine').innerHTML = loose ? (k.lamports >= 6000000n ? T(' · moving funds from the fee key into your vault…') : T(' · <b>{n} VALK</b> is still on the Ed25519 key — it moves into your vault once the key has ~0.006 SOL for the one-time vault setup.', { n: esc(fmt(k.valk)) })) : '';
     if (loose && k.lamports >= 6000000n && !migrating) migrate().catch(() => {});
@@ -347,12 +347,12 @@ function payProgress(out) {
   const t0 = performance.now(), dur = {}; let cur = null, since = t0;
   const html = () => `<ol class="paysteps">${PAY_STEPS.map(([k, label]) => { const done = dur[k] != null, on = k === cur && !done;
     return `<li class="${done ? 'done' : on ? 'cur' : ''}">${done ? '✓' : on ? '<span class="spin"></span>' : '○'} ${esc(T(label))}${done ? `<small>${(dur[k] / 1000).toFixed(1)} s</small>` : ''}</li>`; }).join('')}</ol>`;
-  const step = (k) => { const now = performance.now(); if (cur && dur[cur] == null) dur[cur] = now - since; since = now; cur = k === 'done' ? null : k; set(out, html(), 'mut'); };
+  const step = (k) => { if (k === cur) return; const now = performance.now(); if (cur && dur[cur] == null) dur[cur] = now - since; since = now; cur = k === 'done' ? null : k; set(out, html(), 'mut'); };
   set(out, html(), 'mut');
   return { step, html, total: () => (performance.now() - t0) / 1000 };
 }
-async function doSend(c, amt, memo, out) {
-  const pg = payProgress(out); pg.step('check');
+async function doSend(c, amt, memo, out, pg = null) {
+  if (!pg) { pg = payProgress(out); pg.step('check'); }
   if (!S.vaultInit) await vaultReady(); // one-time vault setup; afterwards appSend checks and refills the fee key itself
   const self = c.id === ME.id;
   const r = await V.appSend(ID.sk, S.vault, KP, c, amt, memo, { persist: saveVault, onStep: pg.step, sigOpts: sigOptsFor(c.id), from: ME.id });
@@ -383,11 +383,15 @@ $('bSend').onclick = async (e) => {
 };
 async function paySelf() {
   show('wallet'); sendMode = 'stealth'; renderWallet(); scrollToEl($('sendCard'));
-  const b = await refreshBal();
+  if (busy) return;
+  const out = $('sendOut'), pg = payProgress(out); pg.step('check'); // progress from the first tap, not after the balance round-trip
+  // a balance read in the last minute is good enough for this pre-check (appSend re-checks on chain); refresh in the background
+  const lb = S.lastBal, fresh = lb && lb.at && Date.now() - lb.at < 60_000 && BigInt(lb.valk) >= 1000000000n && BigInt(lb.fee) + BigInt(lb.sol) >= 4000000n;
+  const b = fresh ? (refreshBal().catch(() => null), { vault: { valk: BigInt(lb.valk), sol: BigInt(lb.sol) }, fee: { lamports: BigInt(lb.fee) } }) : await refreshBal();
   if (b && b.vault.valk < 1000000000n) { set($('sendOut'), T('You need some test tokens first — tap “Get free test tokens” above.'), 'bad'); return; }
   if (b && b.fee.lamports + b.vault.sol < 4000000n) { set($('sendOut'), T('You need a little SOL for fees — tap “Get free test tokens” (it includes some).'), 'bad'); return; }
   if (busy) return; busy = true;
-  try { await doSend(V.parseContact(ME.meta), '1000000000', T('test payment to myself'), $('sendOut')); } catch (er) { set($('sendOut'), esc(errMsg(er)), 'bad'); }
+  try { await doSend(V.parseContact(ME.meta), '1000000000', T('test payment to myself'), out, pg); } catch (er) { set($('sendOut'), esc(errMsg(er)), 'bad'); }
   busy = false; renderChecklist();
 }
 $('bPaySelf').onclick = paySelf;

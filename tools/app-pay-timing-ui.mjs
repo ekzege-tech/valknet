@@ -19,7 +19,7 @@ try {
     await b.ev(`document.getElementById('bPaySelf').scrollIntoView({ block: 'center' })`); await b.sleep(300);
     const t0 = Date.now(); await b.click('#bPaySelf');
     await b.until(`/vault → vault|Sent 1 VALK|хранилище → хранилище/.test(document.getElementById('sendOut').textContent) || /bad/.test(document.getElementById('sendOut').className)`, 180000, 200);
-    const ms = Date.now() - t0; times.push(ms); console.log(`run ${i + 1}: ${ms} ms —`, (await b.ev(`document.getElementById('sendOut').textContent`)).slice(0, 140));
+    const ms = Date.now() - t0; times.push(ms); console.log(`run ${i + 1}: ${ms} ms —`, (await b.ev(`document.getElementById('sendOut').textContent`)).replace(/\s+/g,' ').slice(0, 700));
     await b.sleep(1500);
   }
   await b.cmd('Emulation.setCPUThrottlingRate', { rate: 1 });
