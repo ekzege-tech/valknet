@@ -150,3 +150,7 @@ recipient moves it into their main vault (one tap in the Inbox), exactly like th
 persistent address, so on-chain observers can link your own vault's payments to each other, just as with a regular wallet. Signed chat envelopes are
 larger (≈30 KB on the wire per message, ≈42 KB while the public key is still being sent) because ML-DSA-65 signatures are 3309 bytes
 and everything is rune-encoded. Amounts and the sender's wallet stay visible on-chain.
+
+Claiming: “Move to my vault” sweeps a stealth vault into your main vault, which links that payment to your vault on chain. “Keep in vault” only rotates
+the stealth vault to a key only you hold (no link). “Elsewhere…” sends it to an outside Ed25519 address, after a warning. Both public relays are
+currently run by the ValkNet author, so 2-hop routing does not protect against that operator. The hop wrapper is X25519 + AES-GCM (not post-quantum).

@@ -29,6 +29,16 @@ This is a public **devnet alpha** — not a mainnet product, not a token sale, a
 
 Nothing here is audited; it is a devnet alpha. Details and remaining limits: [`PQ_VAULT.md`](PQ_VAULT.md), [`POST_QUANTUM.md`](POST_QUANTUM.md).
 
+### Known limitations (stated plainly)
+
+- **Amounts are not hidden.** Stealth vaults hide *who* gets paid, but the amount of every transfer is visible on chain. Token-2022 Confidential Balances are not used by the app yet (the “Private amount” mode is disabled).
+- **The relays are not independent.** Both public relays (`valknet-app` “Odin” and `valknet-relay-2` “Heimdall #2”) are run by the ValkNet author. 2-hop routing (on by default) means the entry relay sees your IP but not the mailbox, and the exit relay sees the mailbox but not your IP. That only helps against an outside observer or one compromised relay, **not against the operator who runs both**. More operators are needed: [Run a relay](RUN_A_RELAY.md).
+- **The hop layer is not post-quantum.** The 2-hop wrapper uses X25519 + AES-GCM. The message inside is still hybrid X25519 + ML-KEM-768.
+- **Not audited.** No external security audit has been done yet. The WinterWallet program and our vault code are unaudited.
+- **Claiming can link payments.** “Move to my vault” sweeps a received stealth vault into your main vault: on chain this links that payment to your vault. “Keep in vault” avoids the link; “Elsewhere…” sends to an outside address (Ed25519, and the app warns you).
+- **Key encryption is optional.** Without a password your keys sit in the browser's storage in plain form. With one they are encrypted (PBKDF2-SHA256 600k → AES-256-GCM), but a short PIN can be brute-forced from a stolen copy. Use a real password.
+- **Metadata.** Relays see mailbox ids, timing and packet sizes. Solana RPC providers see your IP and addresses.
+
 The detailed sections below are in Russian. An English translation of the rest of this README is welcome — see [good first issues](https://github.com/ekzege-tech/valknet/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
 
 Рунически зашифрованная P2P-сеть. Снаружи любой ключ, адрес и пакет выглядит как строка рун (Старший Футарк + 8 рун англосаксонского Футорка), внутри — настоящая современная криптография. **Одна внешняя зависимость** — `@noble/post-quantum` (ML-DSA-65; в браузерное приложение вшита файлом `app/vendor/mldsa65.js`), остальное — Node.js ≥ 20.19 (проверено на v24).
