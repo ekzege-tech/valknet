@@ -5,6 +5,7 @@
 name = "valknet-relay"
 main = "worker.js"
 compatibility_date = "2026-01-01"
+compatibility_flags = ["global_fetch_strictly_public"]  # relay → relay hops go over the public internet
 workers_dev = true
 
 [vars]

@@ -11,6 +11,7 @@ export class Relay extends DurableObject {
   getMeta() { return RelayOps.getMeta(this.ctx.storage); }
   receiptAdd(r) { return RelayOps.receiptAdd(this.ctx.storage, r); }
   receiptList(after, limit) { return RelayOps.receiptList(this.ctx.storage, after, limit); }
+  hopKey() { return RelayOps.hopKey(this.ctx.storage); }
 }
 
 const page = (info) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ValkNet relay</title>

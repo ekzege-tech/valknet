@@ -22,7 +22,10 @@ function fakeChain(v, startPos = 1) {
     else if (method === 'sendTransaction') {
       if (st.failNext) { st.failNext--; return { ok: true, json: async () => ({ error: { message: 'network blip' } }) }; }
       const raw = Buffer.from(params[0], 'base64'); st.sent.push(raw);
-      if (raw.includes(Buffer.from(V.WINTER_PROGRAM_BYTES || V.b58dec(V.WINTER_PROGRAM))) && raw.length > 900) st.pos++; // an Advance landed
+      if (raw.includes(Buffer.from(V.WINTER_PROGRAM_BYTES || V.b58dec(V.WINTER_PROGRAM))) && raw.length > 900) { // an Advance landed
+        if (!raw.includes(Buffer.from(V.vaultKeyAt(v, st.pos + 1).root))) st.bad = (st.bad || 0) + 1; // signed with a key that is not the current one
+        st.pos++;
+      }
       result = 'sig';
     } else throw new Error('unexpected rpc ' + method);
     return { ok: true, json: async () => ({ result }) };
@@ -98,4 +101,45 @@ test('rpc: HTTP 429 from the public RPC is retried with backoff, then succeeds',
   V.APP.fetch = async () => (++n < 3 ? { ok: false, status: 429, json: async () => ({}) } : { ok: true, status: 200, json: async () => ({ result: 42 }) });
   assert.equal(await V.rpc('getSlot'), 42); assert.equal(n, 3);
   n = -100; await assert.rejects(V.rpc('getSlot'), /429/);
+});
+
+test('lock: secrets at rest are AES-GCM sealed under a PBKDF2 password key; wrong password, tampering and silly parameters fail', async () => {
+  const S = { sk: 'valk-sk:secret', sol: 'base58secret', contacts: { a: 1 } };
+  const { blob, key, salt, iter } = await V.lockWithPassword(S, 'correct horse', 100000);
+  assert.ok(V.isLockBlob(blob)); assert.ok(!JSON.stringify(blob).includes('secret'));
+  const o = await V.unlockWithPassword(blob, 'correct horse'); assert.deepEqual(JSON.parse(JSON.stringify(o.obj)), S);
+  await assert.rejects(V.unlockWithPassword(blob, 'wrong'), /Wrong password/);
+  const t = { ...blob, ct: blob.ct.slice(0, -2) + (blob.ct.endsWith('A') ? 'BB' : 'AA') }; await assert.rejects(V.unlockWithPassword(t, 'correct horse'), /Wrong password/);
+  await assert.rejects(V.unlockWithPassword({ ...blob, iter: 10 }, 'correct horse'), /parameters/);
+  const again = await V.sealJson(key, salt, iter, { ...S, more: 1 }); assert.notEqual(again.iv, blob.iv, 'fresh IV per save');
+  assert.equal((await V.unlockWithPassword(again, 'correct horse')).obj.more, 1);
+});
+
+test('wots: fast hash chain == generic SHA-256 iteration; keys are cached', () => {
+  const x = new Uint8Array(32).map((_, i) => i * 7); let c = x; for (let i = 0; i < 9; i++) c = V.sha256(c);
+  const v = V.mainVaultOf(new Uint8Array(32).fill(11));
+  const t0 = performance.now(); V.vaultKeyAt(v, 3); const t1 = performance.now(); V.vaultKeyAt(v, 3); const t2 = performance.now();
+  assert.ok(t2 - t1 < (t1 - t0) / 5, 'cached');
+  const k = V.wotsKey(new Uint8Array(32).fill(1)); assert.equal(k.pk.length, 24);
+  assert.equal(hex(V.wotsChain(x, 9)), hex(c)); assert.equal(hex(V.wotsChain(x, 0)), hex(x)); assert.equal(hex(V.wotsChain(x, 1)), hex(V.sha256(x)));
+});
+
+test('vault ops are serialized: a background top-up racing a payment never signs twice with one WOTS key', async () => {
+  const v = V.mainVaultOf(SK), chain = fakeChain(v, 5), fee = V.edKeypair(new Uint8Array(32).fill(1));
+  const st = { pos: 5, pending: null }, to = V.edKeypair(new Uint8Array(32).fill(2)).address;
+  const stale = await V.vaultAccount(v.address); stale._ops = st._ops || 0; // prefetched before the other op
+  const a = V.vaultExec(v, st, [V.winterWithdrawIx(v.address, to, 1n)], { feeKp: fee });
+  const b = V.vaultExec(v, st, [V.winterWithdrawIx(v.address, to, 2n)], { feeKp: fee, acct: stale });
+  const [ra, rb] = await Promise.all([a, b]);
+  assert.equal(ra.position, 6); assert.equal(rb.position, 7); assert.equal(chain.pos, 7);
+  assert.ok(!chain.bad, 'every Advance used the current one-time key exactly once');
+});
+
+test('vault: a chain view lagging behind our own last spend is waited out, never re-signed with the used key', async () => {
+  const v = V.mainVaultOf(SK), chain = fakeChain(v, 3), fee = V.edKeypair(new Uint8Array(32).fill(1));
+  const st = { pos: 4, pending: null }; let reads = 0; const f0 = V.APP.fetch;
+  V.APP.fetch = async (u, init) => { const m = JSON.parse(init.body).method; if (m === 'getAccountInfo' && ++reads === 3) chain.pos = 4; return f0(u, init); };
+  const r = await V.vaultExec(v, st, [], { feeKp: fee });
+  assert.equal(r.position, 5); assert.ok(reads >= 3); assert.ok(!chain.bad);
+  chain.pos = 2; await assert.rejects(V.vaultExec(v, { pos: 9, pending: null }, [], { feeKp: fee, staleWaitMs: 1 }), /settling/);
 });

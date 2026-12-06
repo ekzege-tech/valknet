@@ -10,7 +10,7 @@ const worker = fs.readFileSync(new URL('../relay/cloudflare/worker.js', import.m
 const core = fs.readFileSync(new URL('../relay/relay-core.mjs', import.meta.url), 'utf8');
 const vars = { RELAY_NAME: opt('--name', 'ValkNet relay'), REWARD_ADDRESS: opt('--reward', ''), OPERATOR_CONTACT: opt('--contact', '') };
 const metadata = {
-  main_module: 'worker.js', compatibility_date: '2026-01-01',
+  main_module: 'worker.js', compatibility_date: '2026-01-01', compatibility_flags: ['global_fetch_strictly_public'], // relay → relay hops over the public internet
   bindings: [{ type: 'durable_object_namespace', name: 'RELAY', class_name: 'Relay' }, ...Object.entries(vars).map(([k, v]) => ({ type: 'plain_text', name: k, text: v }))],
   ...(first ? { migrations: { new_tag: 'v1', new_sqlite_classes: ['Relay'] } } : {}),
 };

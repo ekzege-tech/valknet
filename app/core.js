@@ -776,21 +776,26 @@ async function getBalances(address, mint = APP.mint) {
   for (const a of toks.value) { const ta = a.account.data.parsed.info.tokenAmount; amount += BigInt(ta.amount); decimals = ta.decimals; }
   return { lamports: BigInt(bal.value), valk: amount, decimals };
 }
-async function confirmSig(signature, timeoutMs = 60000) {
-  const t0 = Date.now();
+const CONFIRM_LEVELS = { processed: 0, confirmed: 1, finalized: 2 };
+/** Wait until a signature reaches `level` ('confirmed' by default; 'processed' only for an intermediate step whose failure is harmless). */
+async function confirmSig(signature, timeoutMs = 60000, { level = 'confirmed', every = 400 } = {}) {
+  const t0 = Date.now(), want = CONFIRM_LEVELS[level] ?? 1;
+  await APP.sleep(every);
   while (Date.now() - t0 < timeoutMs) {
-    const { value: [st] } = await rpc('getSignatureStatuses', [[signature], { searchTransactionHistory: true }]);
+    const { value: [st] } = await rpc('getSignatureStatuses', [[signature], { searchTransactionHistory: false }]);
     if (st?.err) throw new Error('transaction failed: ' + JSON.stringify(st.err));
-    if (st && (st.confirmationStatus === 'confirmed' || st.confirmationStatus === 'finalized')) return signature;
-    await APP.sleep(1200);
+    if (st && (CONFIRM_LEVELS[st.confirmationStatus] ?? -1) >= want) return signature;
+    await APP.sleep(every);
   }
+  const { value: [last] } = await rpc('getSignatureStatuses', [[signature], { searchTransactionHistory: true }]);
+  if (last && !last.err && (CONFIRM_LEVELS[last.confirmationStatus] ?? -1) >= want) return signature;
   throw new Error('confirmation timeout ' + signature);
 }
-async function sendIxs(payerKp, instructions, extra = []) {
-  const { value } = await rpc('getLatestBlockhash', [{ commitment: 'confirmed' }]);
-  const { raw, signature } = signTx(payerKp.address, instructions, value.blockhash, [payerKp, ...extra]);
-  await rpc('sendTransaction', [b64std(raw), { encoding: 'base64', preflightCommitment: 'confirmed' }]);
-  await confirmSig(signature);
+async function sendIxs(payerKp, instructions, extra = [], { level = 'confirmed', blockhash = null } = {}) {
+  const bh = blockhash || (await rpc('getLatestBlockhash', [{ commitment: 'confirmed' }])).value.blockhash;
+  const { raw, signature } = signTx(payerKp.address, instructions, bh, [payerKp, ...extra]);
+  await rpc('sendTransaction', [b64std(raw), { encoding: 'base64', preflightCommitment: level === 'processed' ? 'processed' : 'confirmed' }]);
+  await confirmSig(signature, 60000, { level });
   return signature;
 }
 async function airdrop(address, lamports = 1000000000n) { const sig = await rpc('requestAirdrop', [address, Number(lamports)]); await confirmSig(sig); return sig; }
@@ -856,7 +861,30 @@ const VAULT_GAS_LAMPORTS = 2100000n, VAULT_GAS_SELF = 500000n, TOKEN22_ATA_RENT 
 const VAULT_INIT_CU = 1000000, VAULT_ADVANCE_CU = 1000000; // measured on devnet: ~430k (Initialize), ~270–460k (Advance)
 const u32be = (n) => { const b = new Uint8Array(4); new DataView(b.buffer).setUint32(0, n); return b; };
 const u16le = (n) => Uint8Array.of(n & 255, (n >> 8) & 255);
-function wotsChain(x, n) { let c = x; for (let i = 0; i < n; i++) c = sha256(c); return c; }
+/** Hash chain c ← SHA-256(c), n times, on a 32-byte value. Specialised single-block SHA-256 with no allocations per step
+ *  (WOTS key generation is 24 × 255 hashes per key; this is ~10× faster than the generic sha256 above). */
+const WC_W = new Uint32Array(64), WC_H = new Uint32Array(8), WC_IV = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+function wotsChain(x, n) {
+  if (n === 0) return Uint8Array.from(x);
+  const w = WC_W, h = WC_H;
+  for (let i = 0; i < 8; i++) h[i] = ((x[4 * i] << 24) | (x[4 * i + 1] << 16) | (x[4 * i + 2] << 8) | x[4 * i + 3]) >>> 0;
+  for (let r = 0; r < n; r++) {
+    for (let i = 0; i < 8; i++) w[i] = h[i];
+    w[8] = 0x80000000; w[9] = w[10] = w[11] = w[12] = w[13] = w[14] = 0; w[15] = 256;
+    for (let i = 16; i < 64; i++) { const a = w[i - 15], b = w[i - 2];
+      w[i] = (w[i - 16] + (((a >>> 7) | (a << 25)) ^ ((a >>> 18) | (a << 14)) ^ (a >>> 3)) + w[i - 7] + (((b >>> 17) | (b << 15)) ^ ((b >>> 19) | (b << 13)) ^ (b >>> 10))) >>> 0; }
+    let a = WC_IV[0], b = WC_IV[1], c = WC_IV[2], d = WC_IV[3], e = WC_IV[4], f = WC_IV[5], g = WC_IV[6], hh = WC_IV[7];
+    for (let i = 0; i < 64; i++) {
+      const t1 = (hh + (((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7))) + ((e & f) ^ (~e & g)) + K256[i] + w[i]) | 0;
+      const t2 = ((((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10))) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+      hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    h[0] = (WC_IV[0] + a) >>> 0; h[1] = (WC_IV[1] + b) >>> 0; h[2] = (WC_IV[2] + c) >>> 0; h[3] = (WC_IV[3] + d) >>> 0;
+    h[4] = (WC_IV[4] + e) >>> 0; h[5] = (WC_IV[5] + f) >>> 0; h[6] = (WC_IV[6] + g) >>> 0; h[7] = (WC_IV[7] + hh) >>> 0;
+  }
+  const out = new Uint8Array(32); for (let i = 0; i < 8; i++) { out[4 * i] = h[i] >>> 24; out[4 * i + 1] = h[i] >>> 16; out[4 * i + 2] = h[i] >>> 8; out[4 * i + 3] = h[i]; }
+  return out;
+}
 /** Merkle root of the 24 WOTS public scalars (leaf tag 0x00, node tag 0x01, rightmost self-duplication) — same as winterwallet-core. */
 function wotsMerklize(leaves) {
   const stack = [], levels = [];
@@ -890,7 +918,14 @@ function wotsRecover(sig, parts, digest = null) {
   const st = digest ? wotsStepsFromDigest(digest) : wotsSteps(parts); return st.map((n, i) => wotsChain(sig.subarray(32 * i, 32 * i + 32), 255 - n));
 }
 const wotsVerify = (sig, parts, root) => { try { return eq(wotsMerklize(wotsRecover(sig, parts)), root); } catch (_) { return false; } };
-const vaultPosKey = (seed, k) => wotsKey(hmac(seed, cat(VAULT_POS_TAG, u32be(k))));
+const WOTS_CACHE = new Map(); // derived one-time keys (pure function of seed+position), so the next spend's keys can be precomputed
+function vaultPosKey(seed, k) {
+  const id = b64u(seed) + ':' + k; let key = WOTS_CACHE.get(id);
+  if (!key) { key = wotsKey(hmac(seed, cat(VAULT_POS_TAG, u32be(k)))); WOTS_CACHE.set(id, key); if (WOTS_CACHE.size > 64) WOTS_CACHE.delete(WOTS_CACHE.keys().next().value); }
+  return key;
+}
+/** Precompute the keys the next spends will need (call when idle). */
+function vaultWarm(v, fromPos, n = 2) { for (let k = Math.max(0, fromPos); k < fromPos + n; k++) { if (canDerive(v, k)) vaultKeyAt(v, k); } }
 const vaultPda = (id) => findPDA([W_SEED, id], WINTER_PROGRAM);
 /** Vault handle from the stealth vault seed (+ the recipient identity secret for owner-only positions). */
 function vaultOf(vseed, sk = null) {
@@ -1001,27 +1036,47 @@ function vaultFindPositionHint(v, root, hint = 1, max = VAULT_MAX_POS) {
 }
 async function sendWithPayer(feeKp, ixs) { return sendIxs(feeKp, ixs); }
 /** Execute one Advance on vault v with inner CPIs; st = { pos, pending } (persisted by `persist`). Returns { signature, position, replayed }. */
-async function vaultExec(v, st, inner, { feeKp, persist = () => {}, pre = [] } = {}) {
+// One vault operation at a time per vault (in this process): two concurrent spends could otherwise both sign with the
+// same one-time key (e.g. a background fee top-up racing a payment) — that is WOTS key reuse.
+const VAULT_LOCKS = new Map();
+function vaultSerial(addr, fn) {
+  const prev = VAULT_LOCKS.get(addr) || Promise.resolve();
+  const run = prev.catch(() => {}).then(fn); const tail = run.catch(() => {});
+  VAULT_LOCKS.set(addr, tail); tail.then(() => { if (VAULT_LOCKS.get(addr) === tail) VAULT_LOCKS.delete(addr); });
+  return run;
+}
+function vaultExec(v, st, inner, opts = {}) { return vaultSerial(v.address, () => vaultExecLocked(v, st, inner, opts)); }
+async function vaultExecLocked(v, st, inner, { feeKp, persist = () => {}, pre = [], acct = null, level = 'confirmed', preLevel = 'confirmed', onSigned = null, staleWaitMs = 20000 } = {}) {
   if (!feeKp) throw new Error('fee payer required');
-  const acct = await vaultAccount(v.address); if (!acct) throw new Error('vault not initialised yet');
-  const found = vaultFindPositionHint(v, acct.root, st.pos || 1); if (!found) throw new Error('vault key not found (moved elsewhere?)');
+  const opsBefore = st._ops || 0; if (acct && acct._ops !== undefined && acct._ops !== opsBefore) acct = null; // prefetched before another op ran → stale
+  acct = acct || await vaultAccount(v.address); if (!acct) throw new Error('vault not initialised yet');
+  let found = vaultFindPositionHint(v, acct.root, st.pos || 1); if (!found) throw new Error('vault key not found (moved elsewhere?)');
+  // Never sign anything new with a key below st.pos: that key was already used (the chain view is just lagging).
+  const t0 = Date.now();
+  while (found.k < (st.pos || 1) && !(st.pending && st.pending.pos === found.k)) {
+    if (Date.now() - t0 > staleWaitMs) throw new Error('vault is still settling a previous payment — try again in a few seconds');
+    await APP.sleep(500); acct = await vaultAccount(v.address); found = acct && vaultFindPositionHint(v, acct.root, st.pos || 1);
+    if (!found) throw new Error('vault key not found (moved elsewhere?)');
+  }
+  st._ops = opsBefore + 1;
   if (st.pending && st.pending.pos === found.k) { // an earlier signed spend at this key never landed: send exactly that one, never a new signature
     const pend = st.pending; if (pend.pre && pend.pre.length) await sendWithPayer(feeKp, pend.pre.map(ixFromJson)).catch(() => {});
     const signature = await sendWithPayer(feeKp, [IX.computeLimit(VAULT_ADVANCE_CU), ixFromJson(pend.ix)]);
-    st.pos = found.k + 1; st.pending = null; persist(st); return { signature, position: st.pos, replayed: true };
+    st.pos = found.k + 1; st.pending = null; await persist(st); return { signature, position: st.pos, replayed: true };
   }
   st.pending = null;
   const next = vaultKeyAt(v, found.k + 1), ix = vaultAdvanceIx(v, found.key, next.root, inner), plain = { programId: ix.programId, keys: ix.keys, data: ix.data };
-  st.pending = { pos: found.k, ix: ixToJson(plain), pre: pre.map(ixToJson) }; st.pos = found.k; persist(st);
-  if (pre.length) await sendWithPayer(feeKp, pre);
-  const signature = await sendWithPayer(feeKp, [IX.computeLimit(VAULT_ADVANCE_CU), plain]);
-  st.pos = found.k + 1; st.pending = null; persist(st);
+  st.pending = { pos: found.k, ix: ixToJson(plain), pre: pre.map(ixToJson) }; st.pos = found.k; await persist(st); // durable BEFORE any send
+  if (onSigned) onSigned();
+  if (pre.length) await sendIxs(feeKp, pre, [], { level: preLevel });
+  const signature = await sendIxs(feeKp, [IX.computeLimit(VAULT_ADVANCE_CU), plain], [], { level });
+  st.pos = found.k + 1; st.pending = null; await persist(st);
   return { signature, position: st.pos, replayed: false };
 }
 /** vaultExec that, if it first had to replay an older pending spend, then runs the new one (inner built after the replay). */
 async function vaultRun(v, st, buildInner, opts) {
   let r = await vaultExec(v, st, await buildInner(), opts); const out = [r];
-  if (r.replayed) { r = await vaultExec(v, st, await buildInner(), opts); out.push(r); }
+  if (r.replayed) { r = await vaultExec(v, st, await buildInner(), { ...opts, acct: null }); out.push(r); }
   return { signature: r.signature, position: r.position, txs: out };
 }
 // inner WinterWallet CPIs (the vault PDA is promoted to signer by the program)
@@ -1066,16 +1121,48 @@ async function topUpFeeKey(sk, st, feeKp, { persist, target = FEE_TARGET, low = 
 }
 /** Vault → vault private payment: sender's main vault pays straight into the recipient's fresh stealth vault (from the PQ meta).
  *  The VALK never touches an Ed25519 owner account; change stays in the sender's vault under the next key. */
-async function vaultPay(sk, st, feeKp, meta, amountBase, memo = '', { persist, mint = APP.mint } = {}) {
+async function vaultPay(sk, st, feeKp, meta, amountBase, memo = '', { persist, mint = APP.mint, onStep = () => {}, pre = null } = {}) {
   if (!meta.trim().startsWith(META_PQ)) throw new Error('a valk-stealth-pq: contact is required');
-  const me = mainVaultOf(sk), bal = await vaultTokenBalance(me, mint), amt = BigInt(amountBase);
+  const me = mainVaultOf(sk), amt = BigInt(amountBase);
+  // 1) one round of parallel reads (balance, vault root, blockhash) while the payment keys are derived
+  const ops = st._ops || 0;
+  const [bal, acct, bh] = pre || await Promise.all([vaultTokenBalance(me, mint), vaultAccount(me.address), rpc('getLatestBlockhash', [{ commitment: 'confirmed' }])]);
   if (bal.amount < amt) throw new Error('Not enough VALK in your vault');
+  if (!acct) throw new Error('vault not initialised yet');
+  if (!pre) acct._ops = ops;
   const s = stealthCreatePQ(meta), rv = vaultOf(s.vseed);
-  const initSig = await sendIxs(feeKp, [IX.computeLimit(VAULT_INIT_CU), vaultInitIx(feeKp.address, rv)]);
-  const r = await vaultRun(me, st, () => [vaultTokenTransfer(me.ata, rv.ata, me.address, amt)], { feeKp, persist, pre: [IX.createAtaIdempotent(feeKp.address, rv.ata, rv.address, mint)] });
+  onStep('vault');
+  // 2) ONE transaction creates the recipient's stealth vault AND its token account (was two). 'processed' is enough here:
+  //    if that block were dropped, the payment below fails harmlessly and the signed spend is re-sent unchanged later.
+  const initSig = await sendIxs(feeKp, [IX.computeLimit(VAULT_INIT_CU), vaultInitIx(feeKp.address, rv), IX.createAtaIdempotent(feeKp.address, rv.ata, rv.address, mint)], [], { level: 'processed', blockhash: bh.value.blockhash });
+  onStep('sign');
+  // 3) the main vault's Advance (Winternitz-signed transfer), confirmed
+  const r = await vaultRun(me, st, () => [vaultTokenTransfer(me.ata, rv.ata, me.address, amt)], { feeKp, persist, acct, onSigned: () => onStep('send') });
   const note = buildNote({ E: s.E, ct: s.ct, address: s.address, mint, amount: String(amt), memo, sig: r.signature, vault: rv.address });
   return { note, signature: r.signature, initSig, vault: rv.address, from: me.address, position: r.position, route: s.route, pq: true };
 }
+/** What the app's Send button runs: checks, vault → vault payment, encrypted note to the recipient, and (afterwards, in the
+ *  background) a fee-key refill if it ran low. onStep(name) reports progress: check → vault → sign → send → notify → done. */
+async function appSend(sk, st, feeKp, contact, amountBase, memo = '', { persist = () => {}, onStep = () => {}, sigOpts = {}, from = null, mint = APP.mint } = {}) {
+  onStep('check');
+  const me = mainVaultOf(sk);
+  const ops = st._ops || 0;
+  const [fee, bal, acct, bh] = await Promise.all([rpc('getBalance', [feeKp.address, { commitment: 'confirmed' }]).then((x) => BigInt(x.value)), vaultTokenBalance(me, mint), vaultAccount(me.address), rpc('getLatestBlockhash', [{ commitment: 'confirmed' }])]);
+  if (acct) acct._ops = ops; // the prefetched root is only trusted if no other vault operation ran in between
+  let pre = [bal, acct, bh];
+  if (fee < PAY_FEE_NEED) { // not enough SOL on the fee key for the new vault's rent: refill from the vault first
+    await topUpFeeKey(sk, st, feeKp, { persist, low: PAY_FEE_NEED + 1n }); pre = null;
+  }
+  vaultWarm(me, (st.pos || 1) + 1, 1);
+  const r = await vaultPay(sk, st, feeKp, contact.meta, amountBase, memo, { persist, mint, onStep, pre });
+  onStep('notify');
+  let delivered = false;
+  try { await sendEnvelope({ k: 'cheque', note: r.note, f: from, ts: Date.now() }, sk, contact, undefined, sigOpts); delivered = true; } catch (_) {}
+  onStep('done');
+  topUpFeeKey(sk, st, feeKp, { persist }).catch(() => null); // background, never blocks the payment
+  return { ...r, delivered };
+}
+const PAY_FEE_NEED = 2500000n; // ≈ stealth-vault rent + its token account + 3 fees, with margin
 /** Withdraw from the main vault to an EXTERNAL address (Ed25519 owner — not quantum-safe once it lands there). */
 async function vaultWithdrawExternal(sk, st, feeKp, to, amountBase, { asset = 'valk', persist, mint = APP.mint } = {}) {
   if (!isSolAddr(to)) throw new Error('address');
@@ -1084,6 +1171,31 @@ async function vaultWithdrawExternal(sk, st, feeKp, to, amountBase, { asset = 'v
   const bal = await vaultTokenBalance(v, mint); if (bal.amount < amt) throw new Error('Not enough VALK in your vault');
   const dst = ataOf(to, mint), pre = (await accountExists(dst)) ? [] : [IX.createAtaIdempotent(feeKp.address, dst, to, mint)];
   return vaultRun(v, st, () => [vaultTokenTransfer(v.ata, dst, v.address, amt)], { feeKp, persist, pre });
+}
+
+// ── Encryption at rest (optional password / PIN): PBKDF2-SHA256 (600k iterations, WebCrypto) → AES-256-GCM ──
+const LOCK_TAG = 'valknet/lock/v1', LOCK_ITER = 600000;
+async function lockKeyFrom(password, salt, iter = LOCK_ITER) {
+  if (!password) throw new Error('Enter your password');
+  const base = await crypto.subtle.importKey('raw', enc8.encode(String(password).normalize('NFKC')), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function sealJson(key, salt, iter, obj) {
+  const iv = rnd(12), ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc8.encode(LOCK_TAG) }, key, enc8.encode(JSON.stringify(obj))));
+  return { enc: LOCK_TAG, kdf: 'PBKDF2-SHA256', iter, salt: b64u(salt), iv: b64u(iv), ct: b64u(ct) };
+}
+const isLockBlob = (b) => !!b && b.enc === LOCK_TAG && typeof b.ct === 'string';
+async function openJson(key, blob) {
+  try { return JSON.parse(dec8.decode(new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64uDec(blob.iv), additionalData: enc8.encode(LOCK_TAG) }, key, b64uDec(blob.ct))))); }
+  catch (_) { throw new Error('Wrong password'); }
+}
+/** Encrypt any JSON value with a password (fresh salt). Returns { blob, key, salt, iter } so callers can re-seal without re-deriving. */
+async function lockWithPassword(obj, password, iter = LOCK_ITER) { const salt = rnd(16), key = await lockKeyFrom(password, salt, iter); return { blob: await sealJson(key, salt, iter, obj), key, salt, iter }; }
+async function unlockWithPassword(blob, password) {
+  if (!isLockBlob(blob)) throw new Error('not an encrypted ValkNet blob');
+  const iter = Number(blob.iter); if (!Number.isInteger(iter) || iter < 100000 || iter > 5000000) throw new Error('bad key-derivation parameters');
+  const salt = b64uDec(blob.salt), key = await lockKeyFrom(password, salt, iter);
+  return { obj: await openJson(key, blob), key, salt, iter };
 }
 
 // ── Chat & cheque envelopes over the ciphertext-only relay ──
@@ -1254,7 +1366,7 @@ async function dirGet(id) {
 /** Send a chat message or a cheque to a contact through the relay. */
 async function sendEnvelope(body, sk, contact, exp, sigOpts = {}) { const e = clampRelayExp(exp); const packet = sealEnvelope(e ? { ...body, exp: e } : body, sk, contact, sigOpts); return { ...(await relayPostMulti(contact.mbox, packet, e || undefined)), packet, exp: e || undefined }; }
 
-// ── Open relay network: several independent ciphertext-only relays (home relay + signed registry + your own) ──
+// ── Open relay network: several ciphertext-only relays (home relay + signed registry + your own) ──
 // Senders post the same sealed packet to N relays (rendezvous-ranked per mailbox, home first for backward compatibility);
 // recipients poll every known relay (≤ 8), merge, and dedupe by the ciphertext hash. A relay that is down is skipped.
 const REGISTRY_PUB = '4b1a45462c38214d1e08528010948645fd1b9c0cd5804b00d64d807d6629ff6f';
@@ -1291,7 +1403,41 @@ function pickRelays(mbox, pool = relayPool(), n = APP.fanout) {
   const rest = pool.filter((u) => u !== '').map((u) => [hexOf(sha256(enc8.encode(mbox + '|' + relayKey(u)))), u]).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map((x) => x[1]);
   return [...home, ...rest].map((u, i) => ({ url: u, rank: i, primary: i < Math.max(1, n) }));
 }
+// ── Two-hop routing: entry relay A forwards an X25519/AES-GCM blob to exit relay B (see relay/relay-core.mjs). A learns who you
+// are (IP) but not the mailbox; B learns the mailbox but not who you are. Only useful if A and B are run by different people.
+const HOP_INFO_C = enc8.encode('valknet/hop/v1'), hopKeyCache = {};
+APP.hops = true; APP.lastRoute = null;
+async function hopKeyOf(url) {
+  const k = relayKey(url), c = hopKeyCache[k]; if (c && Date.now() - c.at < 3600000) return c.pk;
+  const j = await relayJsonAt(url, '/api/hop-key'); const pk = b64uDec(String(j.pk || '')); if (pk.length !== 32) throw new Error('bad hop key');
+  hopKeyCache[k] = { pk, at: Date.now() }; return pk;
+}
+function hopEntryFor(exit) {
+  const ek = relayKey(exit), c = relayPool().filter((u) => relayKey(u) !== ek && (APP.health[relayKey(u)] || {}).ok !== false);
+  return c.length ? c[Math.floor(Math.random() * c.length)] : null;
+}
+async function hopCall(entry, exit, msg) {
+  const pk = await hopKeyOf(exit), esk = rnd(32), eph = pubFromPriv(esk), shared = dh(esk, pk);
+  const key = await crypto.subtle.importKey('raw', hkdf(shared, cat(eph, pk), HOP_INFO_C, 32), { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
+  const iv = rnd(12), ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc8.encode(JSON.stringify(msg))));
+  const r = await relayJsonAt(entry, '/api/hop', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ to: relayOrigin(exit), eph: b64u(eph), iv: b64u(iv), ct: b64u(ct) }) });
+  const out = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64uDec(r.iv) }, key, b64uDec(r.ct))));
+  if (out && out.error) throw new Error(out.error);
+  APP.lastRoute = { entry: relayKey(entry), exit: relayKey(exit), at: Date.now() };
+  return out;
+}
+/** Run a mailbox op on relay `url` through another relay when hops are on; falls back to a direct call (counted in APP.hopStats). */
+APP.hopStats = { hop: 0, direct: 0 };
+async function viaHop(url, msg, direct) {
+  const entry = APP.hops ? hopEntryFor(url) : null;
+  if (entry !== null) { try { const r = await hopCall(entry, url, msg); APP.hopStats.hop++; return r; } catch (_) { /* exit without hop support or entry down → direct */ } }
+  APP.hopStats.direct++; return direct();
+}
 function relayPostAt(url, mbox, packet, exp) {
+  const e = clampRelayExp(exp);
+  return viaHop(url, { op: 'post', mbox, data: packet, ...(e ? { exp: e } : {}) }, () => relayPostDirect(url, mbox, packet, e));
+}
+function relayPostDirect(url, mbox, packet, exp) {
   const e = clampRelayExp(exp);
   if (e) return relayJsonAt(url, `/api/mbox/${mbox}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: packet, exp: e }) });
   return relayJsonAt(url, `/api/mbox/${mbox}`, { method: 'POST', headers: { 'content-type': 'text/plain;charset=utf-8' }, body: packet });
@@ -1316,7 +1462,7 @@ async function relayFetchMulti(mbox, cursors = {}) {
     const k = relayKey(url);
     try {
       for (let guard = 0; guard < 10; guard++) {
-        const r = await relayJsonAt(url, `/api/mbox/${mbox}?after=${next[k] || 0}`);
+        const after = next[k] || 0, r = await viaHop(url, { op: 'list', mbox, after }, () => relayJsonAt(url, `/api/mbox/${mbox}?after=${after}`));
         if ((next[k] || 0) > (r.last || 0)) next[k] = 0; // relay was reset → start over (dedupe protects us)
         for (const it of r.items || []) { const h = it.h || packetHash(it.data); const prev = byHash.get(h); const one = { ...it, h, relay: k, relays: prev ? [...prev.relays, { relay: k, seq: it.seq }] : [{ relay: k, seq: it.seq }] }; byHash.set(h, prev ? { ...prev, relays: one.relays } : one); next[k] = Math.max(next[k] || 0, it.seq); }
         if ((r.items || []).length < 100) break;
@@ -1647,10 +1793,10 @@ if (typeof globalThis !== 'undefined') globalThis.VALK = {
   buildNote, parseNote, toBase, fromBase, b58enc, b58dec, isSolAddr, edKeypair, parseSolanaSecret, isOnCurve, findPDA, ataOf, IX, compileMessage, signTx, b64std,
   rpc, getBalances, confirmSig, sendIxs, airdrop, sendSol, sendValkPublic, stealthFundIxs, stealthSend, stealthOpenNote, stealthClaim, explorerTx, explorerAddr,
   requestFaucet, requestSponsored, sponsoredFaucetIxs, FAUCET_DRIP, FAUCET_MIN_SOL, parseLink, makeLink, parseScannedText, mailboxOf, contactIdOf, parseContact, myContact, sealEnvelope, openEnvelope, verifySender, relayPost, relayFetch, dirPut, dirGet, sendEnvelope,
-  clampRelayExp, purgeExpiredMsgs, CHAT_TTL, RELAY_MAX_TTL_MS, edVerify, edDecode, REGISTRY_PUB, REGISTRY_URLS, normRelayUrl, relayKey, relayPool, pickRelays, relayPostAt, relayPostMulti, relayFetchMulti, packetHash,
+  clampRelayExp, purgeExpiredMsgs, CHAT_TTL, RELAY_MAX_TTL_MS, edVerify, edDecode, REGISTRY_PUB, REGISTRY_URLS, normRelayUrl, relayKey, relayPool, pickRelays, relayPostAt, relayPostDirect, relayPostMulti, relayFetchMulti, packetHash, hopCall, hopKeyOf, hopEntryFor,
   SWAP_CONFIG, swapNet, swapTokenOf, swapQuote, claimBase, parseSwapRequest, swapRequestMessage, claimIxs, swapIxs, faucetValkAta, decodeLegacyMessage, verifyFeePayerMessage, feePayerPayIxs, sendValkFeeInValk, swapInfo, requestTestToken, swapToValk, signSerializedTx, accountExists,
-  vaultExec, vaultRun, vaultFindPositionHint, ixToJson, ixFromJson, winterWithdrawIx, winterCloseIx, mainVaultOf, ensureMainVault, mainVaultBalances, vaultRent, migrateToVault, topUpFeeKey, vaultPay, vaultWithdrawExternal, VAULT_RENT, FEE_TARGET, FEE_LOW,
-  WINTER_PROGRAM, VAULT_GAS_LAMPORTS, VAULT_GAS_SELF, WOTS_N, WOTS_SIG_LEN, wotsKey, wotsSign, wotsRecover, wotsVerify, wotsMerklize, wotsSteps, vaultOf, vaultKeyAt, vaultPda, vaultInitIx, vaultAdvanceIx, vaultTokenTransfer, vaultCloseToken, vaultAccount, vaultTokenBalance, vaultFindPosition, stealthSendVault, vaultClaim, vaultStatus,
+  vaultExec, vaultRun, vaultFindPositionHint, ixToJson, ixFromJson, winterWithdrawIx, winterCloseIx, mainVaultOf, ensureMainVault, mainVaultBalances, vaultRent, migrateToVault, topUpFeeKey, vaultPay, appSend, vaultWarm, lockKeyFrom, sealJson, openJson, isLockBlob, lockWithPassword, unlockWithPassword, LOCK_ITER, vaultWithdrawExternal, VAULT_RENT, FEE_TARGET, FEE_LOW,
+  WINTER_PROGRAM, VAULT_GAS_LAMPORTS, VAULT_GAS_SELF, wotsChain, WOTS_N, WOTS_SIG_LEN, wotsKey, wotsSign, wotsRecover, wotsVerify, wotsMerklize, wotsSteps, vaultOf, vaultKeyAt, vaultPda, vaultInitIx, vaultAdvanceIx, vaultTokenTransfer, vaultCloseToken, vaultAccount, vaultTokenBalance, vaultFindPosition, stealthSendVault, vaultClaim, vaultStatus,
   MLDSA, REGISTRY_PQ_HASH, sigIdOf, sigPkHash, hybridSign, hybridVerify, envelopeSigMsg, SIGPK_LEN, HSIG_LEN, b64u, b64uDec, RUNE_FP_TAG2,
   receiptKey, makeReceipt, verifyReceipt, receiptMessage, epochOf, EPOCH_MS, sendReceipts, verifyRegistry, loadRegistry, relayCheck, dirPutAll, dirGetAny, unhex, VALK_MINT, TOKEN22, DEVNET_RPC, GAS_LAMPORTS, META_PQ, PQ_MAGIC,
 };

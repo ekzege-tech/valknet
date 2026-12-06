@@ -98,7 +98,7 @@ test('relay client: custom relay URL is validated, health-checked and used', asy
   assert.throws(() => V.normRelayUrl('ftp://x'), /https/); assert.equal(V.normRelayUrl('https://a.example/x/'), 'https://a.example');
   V.APP.registry = []; V.APP.custom = [R3];
   assert.equal(JSON.stringify(V.relayPool()), JSON.stringify(['', R3]));
-  const h = await V.relayCheck(R3); assert.equal(h.ok, true); assert.equal(h.name, 'three'); assert.equal(h.version, '1.0.0');
+  const h = await V.relayCheck(R3); assert.equal(h.ok, true); assert.equal(h.name, 'three'); assert.equal(h.version, '1.1.0');
   const bad = await V.relayCheck('http://nowhere.local'); assert.equal(bad.ok, false);
 });
 
@@ -175,4 +175,27 @@ test('Cloudflare relay template: worker.js runs with Durable Objects and serves 
   const l = await (await f(`/api/mbox/${mbox}?after=0`)).json(); assert.equal(l.items.length, 1); assert.ok(l.items[0].exp);
   assert.match(await (await f('/')).text(), /ValkNet relay/);
   assert.equal((await f('/api/faucet')).status, 404, 'community relays have no faucet');
+});
+
+test('relay hops: messages go client → entry relay → exit relay; the entry never sees the mailbox, the exit never sees the client', async () => {
+  const { V, fetchImpl } = await network(), p = people(V), realFetch = globalThis.fetch, seen = [];
+  globalThis.fetch = async (url, init) => { if (String(url).endsWith('/api/hop-in')) seen.push(String(init.body)); return fetchImpl(url, init); }; // relay → relay calls
+  const cf = V.APP.fetch; const bodies = []; V.APP.fetch = async (url, init) => { if (String(url).endsWith('/api/hop')) bodies.push(String(init.body)); return cf(url, init); };
+  try {
+    V.APP.hopStats.hop = V.APP.hopStats.direct = 0;
+    await V.sendEnvelope({ k: 'msg', b: 'two hops', f: p.A.id, ts: Date.now() }, p.a, p.B);
+    assert.ok(V.APP.hopStats.hop >= 3 && V.APP.hopStats.direct === 0, JSON.stringify(V.APP.hopStats));
+    assert.ok(bodies.length >= 3 && bodies.every((b) => !b.includes(p.Bme.mbox)), 'entry relay sees no mailbox id');
+    assert.ok(seen.length >= 3 && seen.every((b) => !b.includes(p.Bme.mbox) && !b.includes('"to"')), 'relay→relay blob is opaque');
+    assert.notEqual(V.APP.lastRoute.entry, V.APP.lastRoute.exit);
+    const r = await V.relayFetchMulti(p.Bme.mbox, {}); assert.equal(r.items.length, 1);
+    const o = V.openEnvelope(r.items[0].data, p.b); assert.equal(o.body.b, 'two hops');
+    // a tampered hop blob is rejected by the exit relay; a relay will not forward to itself or to plain http from https
+    const bad = await fetchImpl(`${R2}/api/hop-in`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ eph: 'AAAA', iv: 'AAAA', ct: 'AAAA' }) });
+    assert.equal(bad.status, 400);
+    const self = await fetchImpl(`${R2}/api/hop`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ to: R2, eph: 'AA', iv: 'AA', ct: 'AA' }) });
+    assert.equal(self.status, 400);
+    // hops off → direct posts
+    V.APP.hops = false; await V.sendEnvelope({ k: 'msg', b: 'direct', f: p.A.id, ts: Date.now() }, p.a, p.B); assert.ok(V.APP.hopStats.direct >= 3); V.APP.hops = true;
+  } finally { globalThis.fetch = realFetch; V.APP.fetch = cf; }
 });

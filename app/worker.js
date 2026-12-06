@@ -19,6 +19,7 @@ export class Relay extends DurableObject {
   getMeta() { return RelayOps.getMeta(this.ctx.storage); }
   receiptAdd(r) { return RelayOps.receiptAdd(this.ctx.storage, r); }
   receiptList(after, limit) { return RelayOps.receiptList(this.ctx.storage, after, limit); }
+  hopKey() { return RelayOps.hopKey(this.ctx.storage); }
   // Tester feedback + anonymous per-device milestone counters (no IPs, no keys). Lives in its own DO instance ('feedback').
   async fbAdd(rec) {
     const st = this.ctx.storage, n = Number((await st.get('fbn')) || 0) + 1;
