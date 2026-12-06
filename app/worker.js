@@ -19,6 +19,23 @@ export class Relay extends DurableObject {
   getMeta() { return RelayOps.getMeta(this.ctx.storage); }
   receiptAdd(r) { return RelayOps.receiptAdd(this.ctx.storage, r); }
   receiptList(after, limit) { return RelayOps.receiptList(this.ctx.storage, after, limit); }
+  // Tester feedback + anonymous per-device milestone counters (no IPs, no keys). Lives in its own DO instance ('feedback').
+  async fbAdd(rec) {
+    const st = this.ctx.storage, n = Number((await st.get('fbn')) || 0) + 1;
+    await st.put({ fbn: n, ['fb:' + String(Date.now()).padStart(14, '0') + ':' + n]: rec });
+    return n;
+  }
+  async evAdd(name, uid) {
+    const st = this.ctx.storage, k = 'ev:' + name + ':' + uid; if (await st.get(k)) return false;
+    await st.put({ [k]: Date.now(), ['evn:' + name]: Number((await st.get('evn:' + name)) || 0) + 1 }); return true;
+  }
+  async fbStats(recent) {
+    const st = this.ctx.storage, ev = {};
+    for (const [k, v] of await st.list({ prefix: 'evn:' })) ev[k.slice(4)] = v;
+    const out = { feedback: Number((await st.get('fbn')) || 0), uniqueDevices: ev };
+    if (recent) out.recent = [...(await st.list({ prefix: 'fb:', reverse: true, limit: recent })).values()];
+    return out;
+  }
   async limitTake(dedupe, counters) {
     const st = this.ctx.storage, now = Date.now(), day = Math.floor(now / DAY);
     if (dedupe) { const t = await st.get('dd:' + dedupe); if (t && now - t < 15 * 60 * 1000) return { ok: true, repeat: true }; }
@@ -49,6 +66,7 @@ async function api(req, env, u) {
   if (p[1] === 'faucet') return faucet(req, env, p);
   if (p[1] === 'swap') return swapApi(req, env);
   if (p[1] === 'feepay') return feePayApi(req, env);
+  if (p[1] === 'feedback' || p[1] === 'event' || p[1] === 'stats') return feedbackApi(req, env, p[1]);
   return json({ error: 'not found' }, 404);
 }
 
@@ -104,6 +122,38 @@ async function feePayApi(req, env) {
   const lim = await env.RELAY.get(env.RELAY.idFromName('faucet')).limitTake(dedupe, c);
   if (!lim.ok) return json({ error: lim.error }, 429);
   return json({ faucet: kp.address, fee: String(v.fee), signature: V.b58enc(kp.sign(msg)) });
+}
+
+// ── Tester feedback + milestone counters. GET /api/stats = public counts; with header x-stats-key = STATS_KEY it also returns the latest feedback.
+// Optional Telegram ping to the owner when the TG_BOT_TOKEN and TG_CHAT_ID secrets are set (otherwise feedback is only stored).
+const EVENTS = new Set(['open', 'got_tokens', 'message_sent', 'stealth_payment', 'vault_used', 'claimed']);
+const clip = (x, n) => String(x ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, n);
+async function feedbackApi(req, env, kind) {
+  const box = env.RELAY.get(env.RELAY.idFromName('feedback'));
+  if (kind === 'stats') {
+    if (req.method !== 'GET') return json({ error: 'method' }, 405);
+    const k = req.headers.get('x-stats-key') || '', ok = !!env.STATS_KEY && k.length === env.STATS_KEY.length && [...k].reduce((a, c, i) => a | (c.charCodeAt(0) ^ env.STATS_KEY.charCodeAt(i)), 0) === 0;
+    return json(await box.fbStats(ok ? 30 : 0));
+  }
+  if (req.method !== 'POST') return json({ error: 'method' }, 405);
+  const b = await req.json().catch(() => ({})), uid = clip(b.uid, 24);
+  if (!/^[a-f0-9]{24}$/.test(uid)) return json({ error: 'bad id' }, 400);
+  const ip = await sha16('valknet-fb:' + (req.headers.get('cf-connecting-ip') || 'local'));
+  if (kind === 'event') {
+    if (!EVENTS.has(b.name)) return json({ error: 'bad event' }, 400);
+    const lim = await box.limitTake(null, [dayLimit('eip:' + ip, 60, 'too many events')]); if (!lim.ok) return json({ error: lim.error }, 429);
+    return json({ ok: true, first: await box.evAdd(b.name, uid) });
+  }
+  const rec = { ts: new Date().toISOString(), uid: uid.slice(0, 6), worked: clip(b.worked, 1000), broke: clip(b.broke, 1000), contact: clip(b.contact, 120), ua: clip(b.ua, 160), view: clip(b.view, 20) };
+  if (!rec.worked && !rec.broke) return json({ error: 'empty feedback' }, 400);
+  const lim = await box.limitTake(null, [dayLimit('fip:' + ip, 8, 'too many messages today, thank you!'), dayLimit('ftot', 300, 'feedback box is full today, try tomorrow')]);
+  if (!lim.ok) return json({ error: lim.error }, 429);
+  const n = await box.fbAdd(rec);
+  if (env.TG_BOT_TOKEN && env.TG_CHAT_ID) {
+    const text = `ValkNet tester feedback #${n}\nWorked: ${rec.worked || '-'}\nBroke: ${rec.broke || '-'}\nContact: ${rec.contact || '-'}\n${rec.ua}`.slice(0, 3500);
+    try { await fetch('https://api.telegram.org/bot' + env.TG_BOT_TOKEN + '/sendMessage', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: env.TG_CHAT_ID, text }) }); } catch (_) {}
+  }
+  return json({ ok: true, n });
 }
 
 const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));

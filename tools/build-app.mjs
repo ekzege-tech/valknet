@@ -23,11 +23,12 @@ export function inlineMldsa(core) {
 export function buildCore() { return inlineMldsa(inlineMlkem(rd('app/core.js'))); }
 export function buildHtml(core = buildCore()) {
   let h = rd('app/index.html');
-  for (const part of [core, rd('app/ui.js'), rd('app/vendor/qrcode.js')]) if (/<\/script/i.test(part)) throw new Error('</script> inside inlined JS');
+  for (const part of [core, rd('app/ui.js'), rd('app/feedback.js'), rd('app/vendor/qrcode.js')]) if (/<\/script/i.test(part)) throw new Error('</script> inside inlined JS');
   h = put(h, '__VALKNUT__', rd('app/valknut-path.txt').trim());
   h = put(h, '/*__QR__*/', rd('app/vendor/qrcode.js'));
   h = put(h, '/*__CORE__*/', core);
   h = put(h, '/*__UI__*/', rd('app/ui.js'));
+  h = put(h, '/*__FEEDBACK__*/', rd('app/feedback.js'));
   return h;
 }
 export function buildAll() {

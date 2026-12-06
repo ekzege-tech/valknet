@@ -15,18 +15,18 @@ class MemStorage {
   async get(k) { return this.m.get(k); }
   async put(k, v) { if (typeof k === 'object') { for (const [a, b] of Object.entries(k)) this.m.set(a, structuredClone(b)); } else this.m.set(k, structuredClone(v)); }
   async delete(ks) { for (const k of [].concat(ks)) this.m.delete(k); }
-  async list({ prefix = '', start = '', limit = Infinity } = {}) {
-    const keys = [...this.m.keys()].filter((k) => k.startsWith(prefix) && k >= start).sort().slice(0, limit);
+  async list({ prefix = '', start = '', limit = Infinity, reverse = false } = {}) {
+    const keys = [...this.m.keys()].filter((k) => k.startsWith(prefix) && k >= start).sort(); if (reverse) keys.reverse(); keys.splice(limit);
     return new Map(keys.map((k) => [k, structuredClone(this.m.get(k))]));
   }
 }
 /** Собрать worker.js и загрузить его с заглушкой cloudflare:workers. */
-export async function localWorker({ faucetSeed } = {}) {
+export async function localWorker({ faucetSeed, env: extraEnv = {} } = {}) {
   const { worker } = buildAll();
   const src = worker.replace("import { DurableObject } from 'cloudflare:workers';", 'class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }');
   const file = path.join(fs.mkdtempSync('/tmp/valk-app-'), 'worker.mjs'); fs.writeFileSync(file, src);
   const mod = await import(pathToFileURL(file).href), objs = new Map();
-  const env = { FAUCET_SEED: faucetSeed, RELAY: { idFromName: (n) => n, get: (id) => { if (!objs.has(id)) objs.set(id, new mod.Relay({ storage: new MemStorage() }, {})); return objs.get(id); } } };
+  const env = { ...extraEnv, FAUCET_SEED: faucetSeed, RELAY: { idFromName: (n) => n, get: (id) => { if (!objs.has(id)) objs.set(id, new mod.Relay({ storage: new MemStorage() }, {})); return objs.get(id); } } };
   return { fetch: (req) => mod.default.fetch(req, env), objs };
 }
 /** app/core.js в изолированном vm-контексте (как в браузере), fetch → локальный worker или настоящий. */
