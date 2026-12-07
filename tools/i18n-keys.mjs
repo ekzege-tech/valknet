@@ -1,7 +1,7 @@
 // Collects every translatable UI string of the ValkNet App: HTML text nodes and placeholder/title/aria-label attributes
 // (outside translate="no" / .notranslate / .mono / .rn / .runefp / .box / textarea / code, same rules as app/i18n.js),
 // and the string literals passed to T() / TK() in app/ui.js and app/feedback.js.
-// node tools/i18n-keys.mjs [--missing]  → prints keys (or only those without a Russian entry) as JSON
+// node tools/i18n-keys.mjs [--missing] [--lang ru]  → prints keys (or only those missing in a locale) as JSON
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -46,9 +46,24 @@ export function collectKeys() {
   for (const k of ['ValkNet App — Anonymous Chat & Private Payments (devnet alpha)', 'Not enough VALK in your vault', 'Wrong password', 'Enter your password', 'vault is still settling a previous payment — try again in a few seconds', 'vault not initialised yet', 'not an encrypted ValkNet blob', 'bad key-derivation parameters']) keys.add(norm(k));
   return [...keys].sort();
 }
-export function loadRu() { const ctx = {}; vm.runInNewContext(rd('app/i18n-ru.js'), { globalThis: ctx }); return ctx.VALK_I18N_RU || {}; }
+export const LOCALES = ['es', 'fr', 'ru', 'zh', 'ja', 'ko'];
+export const LOCALE_VARS = { es: 'VALK_I18N_ES', fr: 'VALK_I18N_FR', ru: 'VALK_I18N_RU', zh: 'VALK_I18N_ZH', ja: 'VALK_I18N_JA', ko: 'VALK_I18N_KO' };
+export function loadLocale(code) {
+  const ctx = {};
+  vm.runInNewContext(rd('app/i18n-' + code + '.js'), { globalThis: ctx });
+  return ctx[LOCALE_VARS[code]] || {};
+}
+export function loadRu() { return loadLocale('ru'); }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const keys = collectKeys(), ru = fs.existsSync(path.join(root, 'app/i18n-ru.js')) ? loadRu() : {};
-  const out = process.argv.includes('--missing') ? keys.filter((k) => typeof ru[k] !== 'string') : keys;
-  console.log(JSON.stringify(out, null, 1)); console.error(`${keys.length} keys, ${keys.filter((k) => typeof ru[k] !== 'string').length} missing in ru`);
+  const keys = collectKeys();
+  const langArg = process.argv.find((a, i, arr) => arr[i - 1] === '--lang');
+  const codes = langArg ? [langArg] : LOCALES;
+  const missing = [];
+  for (const code of codes) {
+    const dict = fs.existsSync(path.join(root, 'app/i18n-' + code + '.js')) ? loadLocale(code) : {};
+    missing.push(...keys.filter((k) => typeof dict[k] !== 'string').map((k) => code + ': ' + k));
+  }
+  const out = process.argv.includes('--missing') ? (langArg ? keys.filter((k) => typeof loadLocale(langArg)[k] !== 'string') : missing) : keys;
+  console.log(JSON.stringify(out, null, 1));
+  console.error(`${keys.length} keys, ${missing.length} missing across ${codes.join(',')}`);
 }

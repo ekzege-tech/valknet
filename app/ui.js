@@ -802,7 +802,7 @@ window.addEventListener('hashchange', () => { if (readHash()) { if (S) consumeLi
   for (let i = 0; i < 14; i++) { const s = document.createElement('span'); s.textContent = R[(i * 7) % R.length]; s.style.left = (i * 7.1 + 3) % 100 + '%'; s.style.fontSize = 14 + (i * 5) % 22 + 'px'; s.style.animationDuration = 18 + (i * 3) % 16 + 's'; s.style.animationDelay = -(i * 2.3) + 's'; g.appendChild(s); } })();
 
 // ── language (built-in dictionaries, see app/i18n.js) ──
-(() => { const sel = $('langSel'); if (!sel || !I18N) return; sel.value = I18N.lang; sel.onchange = () => I18N.setLang(sel.value); })();
+(() => { const sel = $('langSel'); if (!sel || !I18N) return; sel.innerHTML = Object.keys(I18N.NAMES).map((c) => `<option value="${c}">${I18N.NAMES[c]}</option>`).join(''); sel.value = I18N.lang; sel.onchange = () => I18N.setLang(sel.value); })();
 
 // ── boot ──
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('/sw.js').catch(() => {});
