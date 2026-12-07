@@ -1,5 +1,5 @@
 // Сборка ValkNet App (PWA) в один Cloudflare Worker: node tools/build-app.mjs [--check]
-//   app/core.js  ← ML-KEM-768 обновляется из src/mlkem768.js (как в playground)
+//   app/core.js  ← вставляется vendored noble bundle (ML-DSA-65, ML-KEM-768, X25519, Ed25519, SHA3)
 //   app/bundle/index.html (автономный, для локальных тестов) и app/bundle/worker.js (Worker + Durable Object relay)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,7 +20,7 @@ export function inlineMldsa(core) {
   if (a < 0 || b < a) throw new Error('ML-DSA markers not found in app/core.js');
   return core.slice(0, a) + MLDSA_BEGIN + '\n' + rd('app/vendor/mldsa65.js').trim() + '\n' + core.slice(b);
 }
-export function buildCore() { return inlineMldsa(inlineMlkem(rd('app/core.js'))); }
+export function buildCore() { return inlineMldsa(rd('app/core.js')); } // ML-KEM now comes from the vendored noble bundle (the playground still inlines src/mlkem768.js)
 export function buildHtml(core = buildCore()) {
   let h = rd('app/index.html');
   const i18nParts = ['app/i18n-es.js', 'app/i18n-fr.js', 'app/i18n-ru.js', 'app/i18n-zh.js', 'app/i18n-ja.js', 'app/i18n-ko.js', 'app/i18n.js'];

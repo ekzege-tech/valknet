@@ -9,6 +9,15 @@ export const RELAY_TTL_MS = 14 * 24 * 3600 * 1000, RELAY_MAX_ITEMS = 200, RELAY_
 export const EPOCH_MS = 24 * 3600 * 1000, RECEIPTS_PER_EPOCH = 50_000, RECEIPTS_PER_POST = 100;
 export const HEX32 = /^[0-9a-f]{32}$/, HEX64 = /^[0-9a-f]{64}$/, HEX128 = /^[0-9a-f]{128}$/;
 export const SOL_ADDR = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+/** Hop targets must be public relays: refuse loopback, private, link-local and internal names (SSRF guard for self-hosted relays). Only enforced when this relay itself is served over https. */
+export function isInternalHost(h) {
+  h = String(h || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h || h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal') || h.endsWith('.lan') || !h.includes('.') && !h.includes(':')) return true;
+  const m = h.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (m) { const [a, b] = [Number(m[1]), Number(m[2])]; return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224; }
+  if (h.includes(':')) return h === '::' || h === '::1' || h.startsWith('fc') || h.startsWith('fd') || h.startsWith('fe80') || h.startsWith('::ffff:');
+  return false;
+}
 export const SEC = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'permissions-policy': 'camera=(self), microphone=(), geolocation=()' };
 export const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'content-type' };
 export const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...SEC, ...CORS } });
@@ -124,7 +133,8 @@ export async function relayApi(req, env, u, stub) {
     let to; try { to = new URL(j.to); } catch (_) { return json({ error: 'bad hop target' }, 400); }
     if (to.protocol !== 'https:' && !(to.protocol === 'http:' && u.protocol === 'http:')) return json({ error: 'hop target must be https' }, 400); // http only between local/test relays
     if (to.origin === origin) return json({ error: 'hop target must be another relay' }, 400);
-    let r; try { r = await fetch(to.origin + '/api/hop-in', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ eph: j.eph, iv: j.iv, ct: j.ct }) }); }
+    if (u.protocol === 'https:' && isInternalHost(to.hostname)) return json({ error: 'hop target must be a public relay' }, 400);
+    let r; try { r = await fetch(to.origin + '/api/hop-in', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ eph: j.eph, iv: j.iv, ct: j.ct }), redirect: 'manual' }); }
     catch (e) { return json({ error: 'exit relay unreachable' }, 502); }
     const body = await r.text(); return new Response(body.slice(0, HOP_MAX * 2), { status: r.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...SEC, ...CORS } });
   }

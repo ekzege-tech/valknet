@@ -109,7 +109,7 @@ test('lock: secrets at rest are AES-GCM sealed under a PBKDF2 password key; wron
   assert.ok(V.isLockBlob(blob)); assert.ok(!JSON.stringify(blob).includes('secret'));
   const o = await V.unlockWithPassword(blob, 'correct horse'); assert.deepEqual(JSON.parse(JSON.stringify(o.obj)), S);
   await assert.rejects(V.unlockWithPassword(blob, 'wrong'), /Wrong password/);
-  const t = { ...blob, ct: blob.ct.slice(0, -2) + (blob.ct.endsWith('A') ? 'BB' : 'AA') }; await assert.rejects(V.unlockWithPassword(t, 'correct horse'), /Wrong password/);
+  const t = { ...blob, ct: (blob.ct[0] === 'A' ? 'B' : 'A') + blob.ct.slice(1) }; // flip the first char: trailing base64 chars may carry unused padding bits (flaky before) await assert.rejects(V.unlockWithPassword(t, 'correct horse'), /Wrong password/);
   await assert.rejects(V.unlockWithPassword({ ...blob, iter: 10 }, 'correct horse'), /parameters/);
   const again = await V.sealJson(key, salt, iter, { ...S, more: 1 }); assert.notEqual(again.iv, blob.iv, 'fresh IV per save');
   assert.equal((await V.unlockWithPassword(again, 'correct horse')).obj.more, 1);

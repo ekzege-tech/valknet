@@ -165,7 +165,7 @@ export default {
     if (u.pathname.startsWith('/api/')) { try { return await api(req, env, u); } catch (e) { return json({ error: String(e && e.message || e) }, 500); } }
     const path = u.pathname === '/' ? '/index.html' : u.pathname, a = ASSETS[path];
     if (!a || (req.method !== 'GET' && req.method !== 'HEAD')) return new Response('Not found', { status: 404, headers: SEC });
-    const h = { 'content-type': a.type, 'cache-control': a.cache || 'public, max-age=60', ...SEC, ...(path === '/relays.json' ? CORS : {}) };
+    const h = { 'content-type': a.type, 'cache-control': a.cache || 'public, max-age=60', ...SEC, ...(path === '/relays.json' ? CORS : {}), ...(a.type.startsWith('text/html') ? { 'content-security-policy': "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'none'", 'x-frame-options': 'DENY' } : {}) };
     return new Response(req.method === 'HEAD' ? null : (a.b64 ? b64(a.body) : a.body), { headers: h });
   },
 };

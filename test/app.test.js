@@ -15,7 +15,7 @@ const V = loadCore();
 const u8 = (b) => new Uint8Array(b);
 const pkcs8 = (seed) => createPrivateKey({ key: Buffer.concat([Buffer.from('302e020100300506032b657004220420', 'hex'), Buffer.from(seed)]), format: 'der', type: 'pkcs8' });
 
-test('app: core.js содержит актуальный ML-KEM-768 из src/mlkem768.js', () => {
+test('app: core.js собран актуально (vendored noble bundle вставлен)', () => {
   assert.equal(buildCore(), fs.readFileSync(new URL('../app/core.js', import.meta.url), 'utf8'), 'запустите node tools/build-app.mjs');
 });
 
