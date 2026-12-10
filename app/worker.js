@@ -10,6 +10,17 @@ const V = globalThis.VALK;
 const FAUCET_AMOUNT = 100_000_000_000n, FAUCET_PER_DAY = 500, SPONSORED_PER_DAY = 25, IP_PER_DAY = 6, DAY = 24 * 3600 * 1000;
 // Shared relay core (relay/relay-core.mjs, inlined by tools/build-app.mjs) — same code as the self-hostable relay.
 /*__RELAYCORE__*/
+// Quantum Legacy relay logic (relay/legacy-core.mjs, inlined by tools/build-app.mjs).
+/*__LEGACYCORE__*/
+const enc8w = new TextEncoder();
+function legacyDeps(env) {
+  return {
+    verify: (pk, text, sig) => { try { return V.hybridVerify(V.b64uDec(pk), enc8w.encode(text), V.b64uDec(sig)); } catch (_) { return false; } },
+    keyId: (pk) => { try { const b = V.b64uDec(pk); return b.length === V.SIGPK_LEN ? V.hexOf(V.sigPkHash(b)) : ''; } catch (_) { return ''; } },
+    sha256hex,
+    deliver: (mbox, data, exp) => env.RELAY.get(env.RELAY.idFromName('mbox:' + mbox)).post(data, exp),
+  };
+}
 
 export class Relay extends DurableObject {
   post(data, exp) { return RelayOps.post(this.ctx.storage, data, exp); }
@@ -20,6 +31,9 @@ export class Relay extends DurableObject {
   receiptAdd(r) { return RelayOps.receiptAdd(this.ctx.storage, r); }
   receiptList(after, limit) { return RelayOps.receiptList(this.ctx.storage, after, limit); }
   hopKey() { return RelayOps.hopKey(this.ctx.storage); }
+  // Quantum Legacy: one instance per owner key id ('legacy:' + h); the alarm sends warnings and, at the deadline, the heirs' ciphertext.
+  legacyOp(req, h) { return LegacyOps.op(this.ctx.storage, req, h, legacyDeps(this.env)); }
+  async alarm() { await LegacyOps.alarm(this.ctx.storage, legacyDeps(this.env)); }
   // Tester feedback + anonymous per-device milestone counters (no IPs, no keys). Lives in its own DO instance ('feedback').
   async fbAdd(rec) {
     const st = this.ctx.storage, n = Number((await st.get('fbn')) || 0) + 1;
@@ -65,6 +79,7 @@ async function api(req, env, u) {
   const r = await relayApi(req, env, u, stub); if (r) return r;
   const p = u.pathname.split('/').filter(Boolean);
   if (p[1] === 'faucet') return faucet(req, env, p);
+  if (p[1] === 'legacy' && p.length === 2) return legacyApi(req, env);
   if (p[1] === 'swap') return swapApi(req, env);
   if (p[1] === 'feepay') return feePayApi(req, env);
   if (p[1] === 'feedback' || p[1] === 'event' || p[1] === 'stats') return feedbackApi(req, env, p[1]);
@@ -156,6 +171,21 @@ async function feedbackApi(req, env, kind) {
     try { await fetch('https://api.telegram.org/bot' + env.TG_BOT_TOKEN + '/sendMessage', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: env.TG_CHAT_ID, text }) }); } catch (_) {}
   }
   return json({ ok: true, n });
+}
+
+// ── Quantum Legacy API: POST /api/legacy with a signed owner request (see app/core.js legacyReq). Ciphertext only. ──
+async function legacyApi(req, env) {
+  if (req.method !== 'POST') return json({ error: 'method' }, 405);
+  const text = await req.text(); if (text.length > LEGACY_MAX_BODY) return json({ error: 'legacy package too large' }, 413);
+  let j; try { j = JSON.parse(text); } catch (_) { return json({ error: 'bad json' }, 400); }
+  if (!j || typeof j !== 'object') return json({ error: 'bad request' }, 400);
+  const ip = await sha16('valknet-legacy:' + (req.headers.get('cf-connecting-ip') || 'local'));
+  const lim = await env.RELAY.get(env.RELAY.idFromName('faucet')).limitTake(null, [dayLimit('lg:' + ip, 200, 'too many legacy requests from your network today')]);
+  if (!lim.ok) return json({ error: lim.error }, 429);
+  const h = j.op === 'set' ? legacyDeps(env).keyId(String(j.pk || '')) : String(j.h || '');
+  if (!/^[0-9a-f]{64}$/.test(h)) return json({ error: 'bad key id' }, 400);
+  const r = await env.RELAY.get(env.RELAY.idFromName('legacy:' + h)).legacyOp(j, h), st = r.status || 200; delete r.status;
+  return json(r, st);
 }
 
 const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));

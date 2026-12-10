@@ -13,6 +13,7 @@ const put = (s, marker, value) => { if (!s.includes(marker)) throw new Error('ma
 
 /** relay/relay-core.mjs without `export` keywords, for inlining into the single-file app Worker. */
 export function relayCoreInline() { return rd('relay/relay-core.mjs').replace(/^export /gm, ''); }
+export function legacyCoreInline() { return rd('relay/legacy-core.mjs').replace(/^export /gm, ''); }
 const MLDSA_BEGIN = '// ═══ BEGIN app/vendor/mldsa65.js (inlined by tools/build-app.mjs — do not edit by hand) ═══', MLDSA_END = '// ═══ END app/vendor/mldsa65.js ═══';
 /** Inline the vendored ML-DSA-65 (FIPS 204, @noble/post-quantum) between its markers in app/core.js. */
 export function inlineMldsa(core) {
@@ -48,7 +49,7 @@ export function buildAll() {
   };
   const version = createHash('sha256').update(JSON.stringify(files)).digest('hex').slice(0, 12);
   files['/sw.js'] = { type: 'text/javascript; charset=utf-8', body: put(rd('app/sw.js'), '__VERSION__', version), cache: 'no-cache' };
-  const worker = put(put(put(rd('app/worker.js'), '/*__ASSETS__*/ {}', JSON.stringify(files)), '/*__CORE__*/', core), '/*__RELAYCORE__*/', relayCoreInline());
+  const worker = put(put(put(rd('app/worker.js'), '/*__ASSETS__*/ {}', JSON.stringify(files)), '/*__CORE__*/', core), '/*__RELAYCORE__*/', relayCoreInline()).split('/*__LEGACYCORE__*/').join(legacyCoreInline());
   return { core, html, worker, version, files };
 }
 

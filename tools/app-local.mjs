@@ -11,7 +11,10 @@ import { buildAll, buildCore } from './build-app.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 class MemStorage {
-  constructor() { this.m = new Map(); }
+  constructor() { this.m = new Map(); this.alarmAt = null; }
+  async setAlarm(t) { this.alarmAt = t == null ? null : Number(t); }
+  async getAlarm() { return this.alarmAt; }
+  async deleteAlarm() { this.alarmAt = null; }
   async get(k) { return this.m.get(k); }
   async put(k, v) { if (typeof k === 'object') { for (const [a, b] of Object.entries(k)) this.m.set(a, structuredClone(b)); } else this.m.set(k, structuredClone(v)); }
   async delete(ks) { for (const k of [].concat(ks)) this.m.delete(k); }
@@ -26,7 +29,7 @@ export async function localWorker({ faucetSeed, env: extraEnv = {} } = {}) {
   const src = worker.replace("import { DurableObject } from 'cloudflare:workers';", 'class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }');
   const file = path.join(fs.mkdtempSync('/tmp/valk-app-'), 'worker.mjs'); fs.writeFileSync(file, src);
   const mod = await import(pathToFileURL(file).href), objs = new Map();
-  const env = { ...extraEnv, FAUCET_SEED: faucetSeed, RELAY: { idFromName: (n) => n, get: (id) => { if (!objs.has(id)) objs.set(id, new mod.Relay({ storage: new MemStorage() }, {})); return objs.get(id); } } };
+  const env = { ...extraEnv, FAUCET_SEED: faucetSeed, RELAY: { idFromName: (n) => n, get: (id) => { if (!objs.has(id)) objs.set(id, new mod.Relay({ storage: new MemStorage() }, env)); return objs.get(id); } } };
   return { fetch: (req) => mod.default.fetch(req, env), objs };
 }
 /** app/core.js в изолированном vm-контексте (как в браузере), fetch → локальный worker или настоящий. */

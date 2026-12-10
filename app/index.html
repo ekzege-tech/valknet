@@ -312,6 +312,10 @@ button.burn{color:var(--ember);border-color:#6a3a1e}
 
 <!-- ═════ incoming private payments ═════ -->
 <section class="view" id="v-private">
+  <div class="card" id="lgInCard" style="display:none"><h2><span class="r">ᛇ</span> Legacy packages left for you</h2>
+    <p class="mut">Someone chose you as an heir in Quantum Legacy. Only you can decrypt this.</p>
+    <div class="list" id="lgIn"></div>
+  </div>
   <div class="card"><h2><span class="r">ᛉ</span> Incoming private payments <span class="x" id="scanState"></span></h2>
     <p class="mut">When someone pays you privately, it shows up here by itself. Tap “Move to my vault” to add it to your balance.</p>
     <div class="row"><button id="bScan">Check now</button></div>
@@ -402,6 +406,22 @@ button.burn{color:var(--ember);border-color:#6a3a1e}
 </section>
 
 <!-- ═════ backup & settings ═════ -->
+<!-- ═════ Quantum Legacy (dead man's switch) ═════ -->
+<section class="view" id="v-legacy">
+  <div class="card"><h2><span class="r">ᛇ</span> Quantum Legacy <span class="x" id="lgState"></span></h2>
+    <p class="mut">If you don’t open ValkNet for the period you choose, up to 3 people you pick receive your final message and, if you want, access to your vault. Everything is encrypted on this device separately for each heir (X25519 + ML-KEM-768) and signed by you. The relay keeps only ciphertext. Every time you open the app the timer starts over.</p>
+    <label>Heirs (1–3 of your contacts)</label><div class="list" id="lgHeirs"></div>
+    <label for="lgDays">Release after I’m inactive for</label>
+    <select id="lgDays"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="180">180 days</option></select>
+    <label for="lgMsg">Final message (optional)</label><textarea id="lgMsg" maxlength="2000" placeholder="Only your heirs will be able to read this."></textarea>
+    <label class="chk"><input type="checkbox" id="lgVault"> Include access to my vault (heirs can withdraw the funds)</label>
+    <div class="note"><b>Warning:</b> vault access gives each heir a copy of your ValkNet secret. It also opens your chats. Choose only people you trust completely.</div>
+    <div class="row"><button class="pri" id="bLgSave">Save legacy</button><button class="sm danger" id="bLgCancel">Cancel legacy</button><button class="sm ghost" id="bLgBack">Back</button></div>
+    <div class="out" id="lgOut"></div>
+    <p class="mut">Works only while the ValkNet relay is up. Solana devnet only, not independently audited. Heirs need a ValkNet account and must open the app within 14 days after the release.</p>
+  </div>
+</section>
+
 <section class="view" id="v-keys">
   <div class="card" id="backupCard"><h2><span class="r">ᛟ</span> Back up your vault <span class="x">important</span></h2>
     <p class="mut">Your keys live only on this device. If you clear the browser or lose the phone, they’re gone. Save a backup file somewhere safe.</p>
@@ -438,6 +458,10 @@ button.burn{color:var(--ember);border-color:#6a3a1e}
     <div class="box runefp sm notranslate" translate="no" id="kRunes"></div>
     <div class="note">Compare the <b>pair</b> of runes inside a chat, not this line alone. If they match what your friend sees, nobody is in the middle.<br><span class="notranslate ru-dup" translate="no">В чате сверяют парные руны, а не только эту строку. Если они совпадают с тем, что видит друг, посередине никого нет.</span></div>
     <div class="row"><button class="sm danger" id="bWipe">Erase everything from this device</button></div>
+  </div>
+  <div class="card"><h2><span class="r">ᛇ</span> Quantum Legacy</h2>
+    <p class="mut">Choose who receives your final message and your vault if you stop using ValkNet.</p>
+    <div class="row"><button id="bLegacy">Set up Quantum Legacy</button></div>
   </div>
   <div class="card"><h2><span class="r">ᛞ</span> Install &amp; about</h2>
     <div class="row"><button id="bInstall" style="display:none">⬇ Install app</button><a href="https://valknet-playground.valknet.workers.dev/" target="_blank" rel="noopener">How the crypto works ↗</a><a href="https://t.me/valknet" target="_blank" rel="noopener">Official Telegram ↗</a><a href="https://github.com/ekzege-tech/valknet" target="_blank" rel="noopener">GitHub ↗</a></div>

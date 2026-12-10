@@ -1021,7 +1021,7 @@ function sealEnvelope(body, skS, contact, { peerSigH = null, includePk = true } 
  *  pkOf(hHex) → pinned public key blob (b64u) for a key id, if any. */
 function openEnvelope(packet, sk, { pkOf = null } = {}) {
   const r = openAny(packet, sk); const body = JSON.parse(r.text);
-  if (!body || body.v !== 1 || (body.k !== 'msg' && body.k !== 'cheque' && body.k !== 'ses')) throw new Error('envelope');
+  if (!body || body.v !== 1 || (body.k !== 'msg' && body.k !== 'cheque' && body.k !== 'ses' && body.k !== 'inh' && body.k !== 'inhw')) throw new Error('envelope');
   let sig = null;
   if (body.a && typeof body.a === 'object') {
     const a = body.a; delete body.a;
@@ -1577,7 +1577,35 @@ const sesNeedsRotate = (state) => !!(state && state.cur && !state.pend && state.
 /** Burn: drop every key, chain and skipped key from the object (JS strings can't be zeroised in place; references are removed). */
 function sesBurn(state) { if (state && typeof state === 'object') { for (const k of Object.keys(state)) delete state[k]; state.burned = true; } return null; }
 
+
+// ── Quantum Legacy (dead man's switch) ──
+// The owner seals one envelope per heir (hybrid X25519 + ML-KEM-768, hybrid-signed Ed25519 + ML-DSA-65, like every chat envelope)
+// plus two warning envelopes to themself, and hands only that ciphertext to the relay in a request hybrid-signed with the identity
+// signing key. Heartbeats / edits / cancel are signed the same way; the relay checks them against the registered key (relay/legacy-core.mjs).
+const LEGACY_PERIODS = [7, 30, 90, 180], LEGACY_MSG_MAX = 2000;
+const legacySigText = (op, h, ts, bh) => 'valknet/legacy/v1|' + op + '|' + h + '|' + ts + '|' + bh;
+/** Signed owner request { op, h, ts, sig, pk?, p? } (pk + payload only for 'set'). */
+function legacyReq(sk, op, p = null, ts = Date.now()) {
+  const sid = sigIdOf(sk), h = hexOf(sid.h), body = op === 'set' ? p : null;
+  const bh = hexOf(sha256(enc8.encode(JSON.stringify(body))));
+  const sig = hybridSign(sid, enc8.encode(legacySigText(op, h, ts, bh)));
+  return { op, h, ts, sig: b64u(sig), ...(op === 'set' ? { pk: b64u(sid.pk), p } : {}) };
+}
+/** Build the signed 'set' request: heirs = parsed contacts (1–3); vault = { sk, pos } to hand over vault access, or null (message only). */
+function legacyBuild(sk, heirs, { days, message = '', vault = null, from, name = '', ts = Date.now() } = {}) {
+  if (!LEGACY_PERIODS.includes(days)) throw new Error('period must be 7, 30, 90 or 180 days');
+  if (!Array.isArray(heirs) || heirs.length < 1 || heirs.length > 3) throw new Error('Choose 1 to 3 heirs');
+  const msg = String(message || '').slice(0, LEGACY_MSG_MAX); if (!msg && !vault) throw new Error('Write a message or include vault access');
+  const me = myContact(sk), f = from || me.id;
+  const body = { k: 'inh', f, ts, days, name: String(name || '').slice(0, 64), msg, ...(vault ? { vault: { sk: String(vault.sk), pos: Number(vault.pos) || 1 } } : {}) };
+  const heirsOut = heirs.map((c) => ({ mbox: c.mbox, data: sealEnvelope(body, sk, c) }));
+  const warn = (d) => sealEnvelope({ k: 'inhw', f, ts, d, days, n: b64u(rnd(8)) }, sk, me);
+  return legacyReq(sk, 'set', { days, owner: me.mbox, heirs: heirsOut, warn: { ...(days > 7 ? { d7: warn(7) } : {}), d1: warn(1) } }, ts);
+}
+const legacyCall = (req) => relayJson('/api/legacy', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(req) });
+
 if (typeof globalThis !== 'undefined') globalThis.VALK = {
+  LEGACY_PERIODS, LEGACY_MSG_MAX, legacySigText, legacyReq, legacyBuild, legacyCall,
   sesNew, sesRotate, sesAccept, sesFinish, sesEncrypt, sesDecrypt, sesRunes, sesBurn, sesNeedsRotate, SES_RUNES, SES_MAX_SKIP, SES_ROTATE_EVERY,
   APP, ALPHABET, encodeWithChecksum, decodeWithChecksum, sha256, sha512, hkdf, pubFromPriv, dh, addrOf, secretOf, secretFrom, fingerprint, rnd, cat, eq, hexOf,
   FUTHARK24, RUNE_FP_TAG, RUNE_FP_SELF_TAG, RUNE_FP_LEN, encodeFuthark24, formatRuneFp, parseRuneFp, partyKeyBlob, runeFingerprint, selfRuneFingerprint,

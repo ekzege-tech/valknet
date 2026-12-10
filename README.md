@@ -74,6 +74,31 @@ Honest limits: this is **ephemerality, not anonymity**. The relays still see tha
 
 **Roadmap (not built yet):** an on-chain one-time Winternitz session vault created only when a session carries a payment (burn = withdraw, close, reclaim rent); group vaults; claim-gated chats; history-root commitments.
 
+
+## Quantum Legacy (dead man's switch) — devnet, unaudited
+
+**Backup → Set up Quantum Legacy.** Pick 1–3 heirs from your contacts, an inactivity period (7 / 30 / 90 / 180 days), an optional final message (up to 2000 characters), and whether to include vault access.
+
+- **Client side.** The app seals one envelope per heir to that heir's hybrid X25519 + ML-KEM-768 key. These are the same signed envelopes chat uses, hybrid-signed with Ed25519 + ML-DSA-65. It also seals two warning envelopes to you. Then it sends only this ciphertext in a request signed with your identity signing key.
+- **Relay side** (`relay/legacy-core.mjs`, one Durable Object per owner key id, with an alarm):
+  - Every time you open the app, it sends a signed heartbeat (at most once an hour). The relay checks the heartbeat against your registered key, and the timer starts over.
+  - Warnings go to your own mailbox 7 days and 1 day before the release.
+  - At the deadline, the relay posts each heir's ciphertext to that heir's mailbox and then forgets it.
+  - You can edit or cancel at any time with a signed request.
+  - Old or replayed requests are refused (timestamps must increase and be within ±10 min).
+  - Limits: 60 owner requests a day per key and 200 a day per network, at most 3 packages of 64 KB each.
+- **Heir side.** The package shows up as a card in **Inbox**. The heir reads the message and, if you included vault access, checks the vault balance or withdraws everything to their own wallet through the normal vault-withdraw flow.
+
+**Honest caveats:**
+- **It depends on the relay.** If the ValkNet relay is down, deleted or reset, nothing is released. The relay operator, currently the ValkNet author, could also release a package early or never release it. The operator still cannot read it.
+- **Devnet only. Not independently audited.** Do not rely on it for real assets or real wills.
+- **Heirs need a ValkNet account,** must be in your contacts, and must open the app within 14 days after the release (the relay's mailbox TTL).
+- **Vault access means a copy of your ValkNet secret.** With it an heir can move your vault funds and read your chats. If you were only away and come back after a release, your heirs already have that copy, so move your funds to a new vault.
+- **The vault snapshot can go stale.** The vault key position is taken when you save. The heir's app looks for the current position on chain, but if you have a spend that was signed and never landed, the heir's withdrawal could reuse that one-time key.
+- **The heartbeat only proves your device opened the app.** A stolen unlocked device also resets the timer.
+
+Next steps: group legacy with a threshold of heirs, vault-only handover without sharing the full identity secret, and independent relays holding copies.
+
 ## Протокол
 
 ### Рунический алфавит (32 руны = ровно 5 бит на руну)

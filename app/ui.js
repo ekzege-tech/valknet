@@ -124,7 +124,7 @@ const mark = (k) => { if (S && !S.prog[k]) { S.prog[k] = Date.now(); save(); } }
 // ── navigation ──
 // The view switch happens first and on its own (class + hidden attribute + aria-current), then the view renders inside
 // try/catch: a failing renderer can never leave the previous screen showing. Tabs are #/route hashes, so Back works.
-const TABS = ['wallet', 'chat', 'swap', 'private', 'keys'], RENDER = { wallet: () => renderWallet(), swap: () => renderSwap(), chat: () => renderChat(), private: () => renderCheques(), keys: () => renderKeys() };
+const TABS = ['wallet', 'chat', 'swap', 'private', 'keys', 'legacy'], RENDER = { legacy: () => renderLegacy(), wallet: () => renderWallet(), swap: () => renderSwap(), chat: () => renderChat(), private: () => renderCheques(), keys: () => renderKeys() };
 let curView = '';
 const toTop = () => { try { window.scrollTo({ top: 0, left: 0, behavior: 'instant' }); } catch (_) { window.scrollTo(0, 0); } if (document.scrollingElement) document.scrollingElement.scrollTop = 0; };
 function show(v, { push = true } = {}) {
@@ -170,7 +170,7 @@ $('bImport').onclick = async () => {
   } catch (e) { set($('impOut'), esc(T(e.message)), 'bad'); }
 };
 $('bToRestore').onclick = () => { show('start'); const d = document.querySelector('#v-start details'); if (d) { d.open = true; scrollToEl(d); } };
-function afterLogin() { show(routeView() || 'wallet', { push: false }); startPoll(); armIdle(); if (!consumeLink()) { const p = S.prog; if (!p.welcomed) { p.welcomed = Date.now(); save(); } } }
+function afterLogin() { show(routeView() || 'wallet', { push: false }); startPoll(); lgHeartbeat(); armIdle(); if (!consumeLink()) { const p = S.prog; if (!p.welcomed) { p.welcomed = Date.now(); save(); } } }
 // An invited visitor (opened a friend's link without a vault): one tap creates the vault, grabs free tokens and opens the chat.
 $('bJoin').onclick = async (e) => {
   e.target.disabled = true; const out = $('joinOut'); set(out, spin(T('Creating your vault…')), 'mut');
@@ -428,7 +428,7 @@ function addCheque(noteText, from) {
   save(); $('dotPriv').style.display = 'block'; return true;
 }
 function renderCheques() {
-  $('dotPriv').style.display = 'none';
+  $('dotPriv').style.display = 'none'; try { renderInherit(); } catch (e) { console.error('legacy', e); }
   const L = $('chqList');
   if (!S.cheques.length) { L.innerHTML = T('<div class="empty"><b>Nothing here yet</b>When someone pays you privately it appears automatically. Want to see it work?<div class="row"><button class="sm" id="emptyTry">Pay myself 1 VALK</button><button class="sm ghost" id="emptyShare">Share my link</button></div></div>'); $('emptyTry').onclick = paySelf; $('emptyShare').onclick = () => share(T('Pay me privately on ValkNet (practice network)'), inviteLink()); return; }
   L.innerHTML = S.cheques.map((c, i) => `<div class="it" style="cursor:default"><div class="av">${c.vault ? 'ᛟ' : 'ᛉ'}</div><div class="nm"><b>${fmt(c.amount)} VALK ${c.status === 'claimed' ? T('<span class="ok">· in your vault</span>') : c.status === 'vault' ? T('<span class="ok">· in your quantum vault</span>') : ''}${c.vault ? T(' <span class="pqb" title="Held by a WinterWallet PDA: spending needs a Winternitz (hash-based) one-time signature, not an Ed25519 key">ᛟ Quantum vault</span>') : ''}</b>
@@ -719,6 +719,88 @@ function applyScanned(val, dest) {
 $('bQrScan').onclick = () => startScan((val) => applyScanned(val, 'add'));
 $('bSendScan').onclick = () => startScan((val) => applyScanned(val, 'pay'));
 
+// ── Quantum Legacy (dead man's switch): owner screen, heartbeat on every app open, heir cards in the Inbox ──
+const LG_BEAT_MS = 3600 * 1000; // at most one signed heartbeat per hour
+function renderLegacy() {
+  const L = S.legacy || null, sel = new Set(L ? L.heirs : []);
+  const cs = Object.entries(S.contacts).filter(([id, c]) => c.meta && id !== ME.id && !id.startsWith('anon-'));
+  $('lgHeirs').innerHTML = cs.length ? cs.map(([id, c]) => `<label class="chk" style="display:flex;gap:10px;align-items:center;margin:8px 0;cursor:pointer"><input type="checkbox" class="lgH" value="${esc(id)}"${sel.has(id) ? ' checked' : ''}><span><b>${esc(contactName(id))}</b> <small class="mono">${esc(c.fp)}</small></span></label>`).join('')
+    : `<div class="empty">${T('Add a contact in Chat first. Heirs must have a ValkNet account.')}</div>`;
+  if (L) { $('lgDays').value = String(L.days); $('lgMsg').value = L.msg || ''; $('lgVault').checked = !!L.vault; }
+  const on = !!(L && L.active); $('lgState').textContent = on ? T('active') : T('off'); $('bLgCancel').style.display = on ? '' : 'none';
+  if (on && L.deadline) set($('lgOut'), T('Active. Releases on {d} if you don’t open ValkNet before then.', { d: new Date(L.deadline).toLocaleDateString() }), 'ok');
+  else if (L && L.released) set($('lgOut'), T('Your legacy was released to your heirs.'), 'mut');
+}
+async function lgPush(cfg) {
+  const heirs = cfg.heirs.filter((id) => S.contacts[id] && S.contacts[id].meta).map((id) => V.parseContact(S.contacts[id].meta));
+  const req = V.legacyBuild(ID.sk, heirs, { days: cfg.days, message: cfg.msg, vault: cfg.vault ? { sk: S.sk, pos: (S.vault && S.vault.pos) || 1 } : null, from: ME.id, name: myName() });
+  const r = await V.legacyCall(req);
+  S.legacy = { heirs: cfg.heirs, days: cfg.days, msg: cfg.msg, vault: !!cfg.vault, active: true, deadline: r.deadline, lastBeat: Date.now() }; await save(); return r;
+}
+$('bLegacy').onclick = () => show('legacy');
+$('bLgBack').onclick = () => show('keys');
+$('bLgSave').onclick = async (e) => {
+  const out = $('lgOut'), heirs = [...document.querySelectorAll('.lgH:checked')].map((x) => x.value);
+  if (heirs.length < 1 || heirs.length > 3) { set(out, T('Choose 1 to 3 heirs'), 'bad'); return; }
+  const cfg = { heirs, days: Number($('lgDays').value), msg: $('lgMsg').value.trim().slice(0, 2000), vault: $('lgVault').checked };
+  if (!cfg.msg && !cfg.vault) { set(out, T('Write a message or include vault access'), 'bad'); return; }
+  if (cfg.vault && !confirm(T('When the timer runs out, your heirs get a copy of your ValkNet secret. With it they can move your vault funds and read your chats. Continue?'))) return;
+  e.target.disabled = true; set(out, spin(T('Encrypting for each heir and signing…')), 'mut');
+  try { await lgPush(cfg); renderLegacy(); toast(T('Quantum Legacy saved')); } catch (er) { set(out, esc(errMsg(er)), 'bad'); }
+  e.target.disabled = false;
+};
+$('bLgCancel').onclick = async () => {
+  if (!confirm(T('Cancel Quantum Legacy? The relay deletes your encrypted packages.'))) return;
+  try { await V.legacyCall(V.legacyReq(ID.sk, 'cancel')); S.legacy = { ...S.legacy, active: false, deadline: 0 }; await save(); renderLegacy(); set($('lgOut'), T('Quantum Legacy cancelled. Nothing will be released.'), 'ok'); }
+  catch (er) { set($('lgOut'), esc(errMsg(er)), 'bad'); }
+};
+/** Signed heartbeat: resets the release timer on the relay. Runs on every app open (throttled to once an hour). */
+async function lgHeartbeat(force) {
+  const L = S && S.legacy; if (!L || !L.active) return;
+  if (!force && L.lastBeat && Date.now() - L.lastBeat < LG_BEAT_MS) return;
+  try {
+    const r = await V.legacyCall(V.legacyReq(ID.sk, 'beat'));
+    if (!r.active) { L.active = false; L.deadline = 0; if (r.released) L.released = true; }
+    else { L.deadline = r.deadline; L.lastBeat = Date.now(); if (r.rewarn) await lgPush(L).catch(() => {}); } // fresh warning packets after a warning was sent
+    save();
+  } catch (e) { if (/no legacy/.test(String(e && e.message))) { L.active = false; save(); } }
+}
+function addInherit(b, cid, pq, unverified) {
+  S.inherit ||= []; const key = String(b.f || '') + ':' + Number(b.ts || 0); if (S.inherit.some((x) => x.key === key)) return;
+  const vault = b.vault && typeof b.vault.sk === 'string' ? { sk: b.vault.sk, pos: Number(b.vault.pos) || 1 } : null;
+  S.inherit.unshift({ key, from: cid, name: String(b.name || '').slice(0, 64), msg: String(b.msg || '').slice(0, 2000), vault, ts: Date.now(), pq: !!pq, unverified: !!unverified });
+  if (cid) pushMsg(cid, { dir: 'in', k: 'msg', text: T('🕯 A Quantum Legacy package arrived. Open Inbox to read it.'), ts: Date.now() });
+  save(); $('dotPriv').style.display = 'block'; toast(T('🕯 A Quantum Legacy package arrived. Open Inbox to read it.'));
+}
+function renderInherit() {
+  const L = S.inherit || []; $('lgInCard').style.display = L.length ? '' : 'none'; if (!L.length) return;
+  $('lgIn').innerHTML = L.map((x, i) => `<div class="it" style="cursor:default;display:block"><b>🕯 ${T('From {n}', { n: esc(x.from ? contactName(x.from) : (x.name || T('Unknown sender'))) })}</b>${x.pq ? ' <span class="pqb">ML-DSA ✓</span>' : ''}${x.unverified ? ' <span class="bad">' + T('sender not verified') + '</span>' : ''} <small>${new Date(x.ts).toLocaleDateString()}</small>
+    ${x.msg ? '<div class="box" style="white-space:pre-wrap;margin-top:6px">' + esc(x.msg) + '</div>' : ''}
+    ${x.vault ? '<div class="row"><button class="sm" data-lgb="' + i + '">' + T('Check vault balance') + '</button><button class="sm pri" data-lgw="' + i + '">' + T('Withdraw all to my wallet') + '</button></div><div class="out" id="lgO' + i + '"></div>' : ''}</div>`).join('');
+  $('lgIn').querySelectorAll('[data-lgb]').forEach((b) => { b.onclick = () => lgVault(Number(b.dataset.lgb), false); });
+  $('lgIn').querySelectorAll('[data-lgw]').forEach((b) => { b.onclick = () => lgVault(Number(b.dataset.lgw), true); });
+}
+/** Heir: read / empty the inherited WinterWallet vault into my own wallet (existing vault-withdraw flow; my wallet pays the fees). */
+async function lgVault(i, withdraw) {
+  const x = (S.inherit || [])[i], out = $('lgO' + i); if (!x || !x.vault || busy) return;
+  busy = true;
+  try {
+    const osk = V.secretFrom(x.vault.sk); set(out, spin(T('checking')), 'mut');
+    const b = await V.mainVaultBalances(osk);
+    if (!withdraw) set(out, T('The vault holds {v} VALK and {s} SOL.', { v: fmt(b.valk), s: fmt(b.sol) }), 'ok');
+    else if (b.valk <= 0n && b.sol <= 0n) set(out, T('The vault is empty.'), 'mut');
+    else if (!confirm(T('Move everything from this vault to your wallet {a}? Your wallet pays the small network fees.', { a: KP.address.slice(0, 8) + '…' }))) set(out, '');
+    else {
+      x.vst ||= { pos: x.vault.pos, pending: null }; const persist = () => save(), sigs = [];
+      set(out, spin(T('Withdrawing from the inherited vault…')), 'mut');
+      if (b.valk > 0n) sigs.push((await V.vaultWithdrawExternal(osk, x.vst, KP, KP.address, b.valk, { asset: 'valk', persist })).signature);
+      const b2 = await V.mainVaultBalances(osk); if (b2.sol > 0n) sigs.push((await V.vaultWithdrawExternal(osk, x.vst, KP, KP.address, b2.sol, { asset: 'sol', persist })).signature);
+      set(out, T('✔ Moved to your wallet.') + ' ' + sigs.map(txLink).join(' '), 'ok'); refreshBal();
+    }
+  } catch (er) { set(out, esc(errMsg(er)), 'bad'); }
+  busy = false;
+}
+
 // ── relay polling (mailbox = hash of my route key) ──
 async function handleItem(it) {
   let o; try { o = V.openEnvelope(it.data, ID.sk, { pkOf: pinnedPk }); } catch (_) { return; } // not for me / tampered → ignore
@@ -746,6 +828,8 @@ async function handleItem(it) {
     const shown = await handleSes(cid, o.body, e, pqSig); if (shown && room !== cid) S.contacts[cid].unread = (S.contacts[cid].unread || 0) + 1;
     return shown;
   }
+  if (o.body.k === 'inhw') { if (selfMsg) { toast(T('Quantum Legacy: you were away for a while. The timer has been reset.')); lgHeartbeat(true); } return true; }
+  if (o.body.k === 'inh') { if (!selfMsg) addInherit(o.body, cid && !unverified ? cid : null, pqSig, unverified); return true; }
   if (!cid || unverified) { cid = 'anon-' + V.fingerprint(o.senderPub); if (!S.contacts[cid]) S.contacts[cid] = { meta: '', name: TK('Unknown sender'), fp: V.fingerprint(o.senderPub), added: Date.now(), unread: 0 }; unverified = true; }
   const ts = Number(o.body.ts) || it.ts;
   const exp = o.body.exp ? Number(o.body.exp) : 0;
