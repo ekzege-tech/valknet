@@ -657,31 +657,66 @@ function relayStatus(stage, n, msg) {
   el.innerHTML = enc + ' ' + snd + (stage === 'local' ? ' ' + c('ok', '✓ ' + esc(T('Saved on this device'))) : '') + (stage === 'err' ? ` <button class="sm" id="bMsgRetry">${esc(T('Retry'))}</button> <small class="bad">${esc(msg || '')}</small>` : '');
   const rb = $('bMsgRetry'); if (rb) rb.onclick = sendMsg;
 }
+// One send path for the chat room and the home “Note to self” card. Returns { local, delivered, packet, plain } (plain = what we get back when we decrypt our own envelope).
+async function sendCore(cid, t, onStage = () => {}) {
+  const c = S.contacts[cid], ttl = chatTtl(cid), now = Date.now(), exp = ttl ? now + ttl : 0;
+  const ss = cid !== ME.id && sesLive(cid); let res = null, local = false, packet = null, plain = t;
+  onStage('enc');
+  try {
+    if (ss) {
+      const w = V.sesEncrypt(ss, t); save(); onStage('send'); res = await sesWire(cid, { ...w, ts: now }, exp);
+      if (V.sesNeedsRotate(ss)) { try { const rw = V.sesRotate(ss); save(); sesWire(cid, rw).catch(() => {}); } catch (_) {} }
+    } else {
+      const e = V.clampRelayExp(exp || undefined), contact = V.parseContact(c.meta), body = { k: 'msg', b: t, f: ME.id, ts: now };
+      packet = V.sealEnvelopeEx(e ? { ...body, exp: e } : body, ID.sk, contact, sigOptsFor(cid)); onStage('send');
+      try { const o = V.openEnvelope(packet.packet, ID.sk); if (o && o.body && typeof o.body.b === 'string') plain = o.body.b; } catch (_) {}
+      res = await V.relayPostMulti(contact.mbox, packet.packet, e || undefined);
+    }
+  } catch (er) {
+    if (cid !== ME.id) throw er;
+    local = true; // a note to yourself never needs the network (or any SOL): keep it on this device when the relay is down
+  }
+  pushMsg(cid, { dir: 'out', k: 'msg', text: t, ts: now, exp: exp || undefined, ...(ss ? { ses: ss.sid } : {}) }); mark('chat');
+  return { local, delivered: (res && res.delivered && res.delivered.length) || 1, packet, plain };
+}
 async function sendMsg() {
-  const t = $('msgIn').value.trim(); if (!t || !room) return; const c = S.contacts[room];
+  const t = $('msgIn').value.trim(); if (!t || !room) return; const cid = room;
   relayStatus('enc');
   try {
-    const ttl = chatTtl(room), now = Date.now(), exp = ttl ? now + ttl : 0;
-    const ss = room !== ME.id && sesLive(room), cid = room; let res = null, local = false;
-    try {
-      if (ss) {
-        const w = V.sesEncrypt(ss, t); save(); relayStatus('send'); res = await sesWire(cid, { ...w, ts: now }, exp);
-        if (V.sesNeedsRotate(ss)) { try { const rw = V.sesRotate(ss); save(); sesWire(cid, rw).catch(() => {}); } catch (_) {} }
-      } else {
-        const e = V.clampRelayExp(exp || undefined), contact = V.parseContact(c.meta), body = { k: 'msg', b: t, f: ME.id, ts: now };
-        const packet = V.sealEnvelope(e ? { ...body, exp: e } : body, ID.sk, contact, sigOptsFor(room)); relayStatus('send');
-        res = await V.relayPostMulti(contact.mbox, packet, e || undefined);
-      }
-    } catch (er) {
-      if (cid !== ME.id) throw er;
-      local = true; // a note to yourself never needs the network (or any SOL): keep it on this device when the relay is down
-    }
-    pushMsg(cid, { dir: 'out', k: 'msg', text: t, ts: now, exp: exp || undefined, ...(ss ? { ses: ss.sid } : {}) }); mark('chat'); $('msgIn').value = '';
-    renderRoom();
-    if (local) relayStatus('local'); else relayStatus('ok', (res && res.delivered && res.delivered.length) || 1);
+    const r = await sendCore(cid, t, (st) => relayStatus(st));
+    $('msgIn').value = ''; renderRoom();
+    if (r.local) relayStatus('local'); else relayStatus('ok', r.delivered);
   }
   catch (e) { relayStatus('err', 0, errMsg(e)); }
 }
+// ── home screen: “Note to self” one-tap card ──
+const statusChips = (r) => { const c = (cls, s) => `<span class="chip ${cls}">${s}</span>`;
+  return c('ok', '✓ ' + esc(T('Encrypted'))) + ' ' + (r.local ? c('bad', '! ' + esc(T('Relay unreachable'))) + ' ' + c('ok', '✓ ' + esc(T('Saved on this device'))) : c('ok', '✓ ' + esc(T('Delivered to {n} relay(s)', { n: r.delivered })))); };
+function showSelfNoteResult(r) {
+  const box = $('snResult'); box.style.display = '';
+  $('snPlain').textContent = r.plain;
+  $('snStatus').innerHTML = statusChips(r);
+  if (r.packet && r.packet.frame) {
+    const b64 = V.b64std(r.packet.frame), cut = b64.length > 120;
+    $('snCipher').textContent = b64.slice(0, 120) + (cut ? '…' : '');
+    $('snCipherNote').textContent = T('Base64 of the hybrid X25519 + ML-KEM-768 envelope: {n} characters in total, first 120 shown. This is what the relay stores and forwards — it cannot read it.', { n: b64.length });
+    $('snEnc').style.display = '';
+  } else $('snEnc').style.display = 'none';
+}
+async function sendSelfNoteHome() {
+  const btn = $('bSnSend'); if (btn.disabled) return;
+  const t = $('snIn').value.trim() || T('Hello from me ✉');
+  selfContact(); btn.disabled = true; btn.textContent = T('Sending…');
+  const c = (cls, s) => `<span class="chip ${cls}">${s}</span>`;
+  $('snResult').style.display = ''; $('snPlain').textContent = t; $('snEnc').style.display = 'none';
+  const stage = (st) => { $('snStatus').innerHTML = st === 'enc' ? c('cur', '<span class="spin"></span>' + esc(T('Encrypting…'))) : c('ok', '✓ ' + esc(T('Encrypted'))) + ' ' + c('cur', '<span class="spin"></span>' + esc(T('Sending to relay…'))); };
+  try { const r = await sendCore(ME.id, t, stage); showSelfNoteResult(r); $('snIn').value = ''; renderChecklist(); }
+  catch (e) { $('snStatus').innerHTML = c('bad', '✗ ' + esc(errMsg(e))); }
+  btn.disabled = false; btn.textContent = T('✉ Send a note to myself');
+}
+$('bSnSend').onclick = sendSelfNoteHome;
+$('snIn').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); sendSelfNoteHome(); } };
+$('bSnOpen').onclick = () => openSelfChat();
 $('bPayContact').onclick = () => { sendMode = 'stealth'; show('wallet'); renderWallet(); $('toContact').value = room; $('toAddr').value = ''; scrollToEl($('sendCard')); $('amt').focus(); };
 $('bMyCopy').onclick = () => copy(inviteLink());
 $('bMyFull').onclick = () => copy(ME.meta);

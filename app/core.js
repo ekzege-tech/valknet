@@ -1007,14 +1007,16 @@ function myContact(sk) { const meta = metaPQOf(sk); return { ...parseContact(met
 /** Seal {k:'msg'|'cheque', ...} for a contact: PQ hybrid packet (sealed sender, padded). */
 /** Every envelope is hybrid-signed (Ed25519 + ML-DSA-65). opts.peerSigH = the recipient's key id I have pinned (acknowledges it);
  *  opts.includePk = false omits my 1984-byte public key once the peer has acknowledged it (saves ~2.6 KB per message). */
-function sealEnvelope(body, skS, contact, { peerSigH = null, includePk = true } = {}) {
+function sealEnvelope(body, skS, contact, opts = {}) { return sealEnvelopeEx(body, skS, contact, opts).packet; }
+/** Same as sealEnvelope, but also returns the raw binary frame (for showing “how it looks encrypted”). */
+function sealEnvelopeEx(body, skS, contact, { peerSigH = null, includePk = true } = {}) {
   const sid = sigIdOf(skS), inner = { v: 1, ...body }, json = JSON.stringify(inner);
   const sig = hybridSign(sid, envelopeSigMsg(pubFromPriv(skS), contact.route.x, json, sid.h, peerSigH));
-  const seal = (withPk) => encryptPacketPQ(JSON.stringify({ ...inner, a: { h: b64u(sid.h), ...(withPk ? { p: b64u(sid.pk) } : {}), ...(peerSigH ? { k: b64u(peerSigH) } : {}), s: b64u(sig) } }), skS, contact.route).packet;
-  let packet = seal(includePk);
-  if (includePk && enc8.encode(packet).length > ENVELOPE_MAX_BYTES) packet = seal(false); // long text: drop the key (recipient may have it pinned)
-  if (enc8.encode(packet).length > ENVELOPE_MAX_BYTES) throw new Error('message too long');
-  return packet;
+  const seal = (withPk) => encryptPacketPQ(JSON.stringify({ ...inner, a: { h: b64u(sid.h), ...(withPk ? { p: b64u(sid.pk) } : {}), ...(peerSigH ? { k: b64u(peerSigH) } : {}), s: b64u(sig) } }), skS, contact.route);
+  let r = seal(includePk);
+  if (includePk && enc8.encode(r.packet).length > ENVELOPE_MAX_BYTES) r = seal(false); // long text: drop the key (recipient may have it pinned)
+  if (enc8.encode(r.packet).length > ENVELOPE_MAX_BYTES) throw new Error('message too long');
+  return { packet: r.packet, frame: r.frame };
 }
 /** Open an envelope with my sk → { body, senderPub, sender, sig } (throws if not for me / tampered).
  *  sig = null (unsigned, legacy) | { ok: true|false|null, h, pk, ackMine } — ok null = signer key unknown (pk omitted and not pinned);
@@ -1642,9 +1644,9 @@ if (typeof globalThis !== 'undefined') globalThis.VALK = {
   APP, ALPHABET, encodeWithChecksum, decodeWithChecksum, sha256, sha512, hkdf, pubFromPriv, dh, addrOf, secretOf, secretFrom, fingerprint, rnd, cat, eq, hexOf,
   FUTHARK24, RUNE_FP_TAG, RUNE_FP_SELF_TAG, RUNE_FP_LEN, encodeFuthark24, formatRuneFp, parseRuneFp, partyKeyBlob, runeFingerprint, selfRuneFingerprint,
   MLKEM, pqIdOf, pqAddrOf, parsePQAddr, encryptPacketPQ, openAny, encryptPacket, metaOf, metaPQOf, parseMetaPQ, stealthCreate, stealthCreatePQ, stealthDerive, stealthDerivePQ,
-  buildNote, parseNote, toBase, fromBase, b58enc, b58dec, isSolAddr, edKeypair, parseSolanaSecret, isOnCurve, findPDA, ataOf, IX, compileMessage, signTx, b64std,
+  b64std, buildNote, parseNote, toBase, fromBase, b58enc, b58dec, isSolAddr, edKeypair, parseSolanaSecret, isOnCurve, findPDA, ataOf, IX, compileMessage, signTx, b64std,
   rpc, getBalances, confirmSig, sendIxs, airdrop, sendSol, sendValkPublic, stealthFundIxs, stealthSend, stealthOpenNote, stealthClaim, explorerTx, explorerAddr,
-  requestFaucet, requestSponsored, requestTokensResilient, isTransientErr, sponsoredFaucetIxs, FAUCET_DRIP, FAUCET_MIN_SOL, parseLink, makeLink, parseScannedText, mailboxOf, contactIdOf, parseContact, myContact, sealEnvelope, openEnvelope, verifySender, relayPost, relayFetch, dirPut, dirGet, sendEnvelope,
+  requestFaucet, requestSponsored, requestTokensResilient, isTransientErr, sponsoredFaucetIxs, FAUCET_DRIP, FAUCET_MIN_SOL, parseLink, makeLink, parseScannedText, mailboxOf, contactIdOf, parseContact, myContact, sealEnvelope, openEnvelope, verifySender, relayPost, relayFetch, dirPut, dirGet, sendEnvelope, sealEnvelopeEx,
   clampRelayExp, purgeExpiredMsgs, CHAT_TTL, RELAY_MAX_TTL_MS, edVerify, edDecode, REGISTRY_PUB, REGISTRY_URLS, normRelayUrl, relayKey, relayPool, pickRelays, relayPostAt, relayPostDirect, relayPostMulti, relayFetchMulti, packetHash, hopCall, hopKeyOf, hopEntryFor,
   SWAP_CONFIG, swapNet, swapTokenOf, swapQuote, claimBase, parseSwapRequest, swapRequestMessage, claimIxs, swapIxs, faucetValkAta, decodeLegacyMessage, verifyFeePayerMessage, feePayerPayIxs, sendValkFeeInValk, swapInfo, requestTestToken, swapToValk, signSerializedTx, accountExists,
   vaultExec, vaultRun, vaultFindPositionHint, ixToJson, ixFromJson, winterWithdrawIx, winterCloseIx, mainVaultOf, ensureMainVault, mainVaultBalances, vaultRent, migrateToVault, topUpFeeKey, vaultPay, appSend, vaultWarm, lockKeyFrom, sealJson, openJson, isLockBlob, lockWithPassword, unlockWithPassword, LOCK_ITER, vaultWithdrawExternal, VAULT_RENT, FEE_TARGET, FEE_LOW,

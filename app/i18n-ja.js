@@ -567,5 +567,14 @@ globalThis.VALK_I18N_JA = {
   "get SOL by hand": "手動で SOL を入手",
   "strongly recommended": "強く推奨",
   "✔ SOL arrived — continuing…": "✔ SOL が届きました。続行します…",
-  "✔ SOL arrived.": "✔ SOL が届きました。"
+  "✔ SOL arrived.": "✔ SOL が届きました。",
+  "Base64 of the hybrid X25519 + ML-KEM-768 envelope: {n} characters in total, first 120 shown. This is what the relay stores and forwards — it cannot read it.": "ハイブリッド X25519 + ML-KEM-768 封筒の Base64：全 {n} 文字、先頭 120 文字を表示。リレーが保存・転送するのはこれで、読むことはできません。",
+  "Hello from me ✉": "自分からのこんにちは ✉",
+  "How it looks encrypted": "暗号化するとこう見える",
+  "Note to self — try it in one tap": "自分宛てメモ——ワンタップで試す",
+  "Open the chat with myself": "自分とのチャットを開く",
+  "Send yourself an encrypted note. It is encrypted on this device, goes through the relays and comes back to you decrypted — exactly like a message to a friend. No tokens or SOL needed.": "自分に暗号化メモを送りましょう。この端末で暗号化され、リレーを経由して復号されて戻ってきます。友達へのメッセージとまったく同じです。トークンも SOL も不要です。",
+  "Write a note to yourself…": "自分へのメモを書く…",
+  "Your note, decrypted": "復号されたあなたのメモ",
+  "✉ Send a note to myself": "✉ 自分にメモを送る"
 };

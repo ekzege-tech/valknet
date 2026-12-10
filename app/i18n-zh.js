@@ -567,5 +567,14 @@ globalThis.VALK_I18N_ZH = {
   "get SOL by hand": "手动获取 SOL",
   "strongly recommended": "强烈建议",
   "✔ SOL arrived — continuing…": "✔ SOL 已到账——继续…",
-  "✔ SOL arrived.": "✔ SOL 已到账。"
+  "✔ SOL arrived.": "✔ SOL 已到账。",
+  "Base64 of the hybrid X25519 + ML-KEM-768 envelope: {n} characters in total, first 120 shown. This is what the relay stores and forwards — it cannot read it.": "混合 X25519 + ML-KEM-768 信封的 Base64：共 {n} 个字符，显示前 120 个。中继存储和转发的就是这些内容——它无法读取。",
+  "Hello from me ✉": "来自我的问候 ✉",
+  "How it looks encrypted": "加密后的样子",
+  "Note to self — try it in one tap": "给自己的便条——一键体验",
+  "Open the chat with myself": "打开与自己的聊天",
+  "Send yourself an encrypted note. It is encrypted on this device, goes through the relays and comes back to you decrypted — exactly like a message to a friend. No tokens or SOL needed.": "给自己发送一条加密便条。它在此设备上加密，经过中继后解密回到你这里——和给朋友发消息完全一样。无需代币或 SOL。",
+  "Write a note to yourself…": "给自己写一条便条…",
+  "Your note, decrypted": "你的便条（已解密）",
+  "✉ Send a note to myself": "✉ 给自己发一条便条"
 };

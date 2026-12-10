@@ -158,6 +158,7 @@ ol.check li.next .t b{color:var(--gold2)}
 .empty{text-align:center;color:var(--mut);padding:16px 8px}.empty b{display:block;color:var(--txt);margin-bottom:4px}.empty .row{justify-content:center}
 .chip{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:10px;font-size:12px;border:1px solid var(--line2);color:var(--mut);margin:2px 2px 2px 0}.chip.ok{color:var(--ok);border-color:#1f6b4a}.chip.bad{color:var(--bad);border-color:#7a2f2f}.chip.cur{color:var(--gold2);border-color:var(--gold)}.chips{margin:6px 0}
 ol.fhsteps{margin:6px 0 8px 18px;padding:0}ol.fhsteps li{margin:5px 0}.banner.warn{border-color:var(--bad);background:#1c0d0d}
+.snlbl{font-size:12.5px;color:var(--ok);margin:4px 0}
 .banner{border:1px solid var(--gold);background:#1a130a;border-radius:6px;padding:10px 12px}
 .ses{margin:10px 0 6px;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:linear-gradient(180deg,rgba(143,227,255,.04),rgba(0,0,0,0))}
 .ses.live{border-color:var(--gold);box-shadow:0 0 14px rgba(212,168,75,.15)}
@@ -257,6 +258,20 @@ button.burn{color:var(--ember);border-color:#6a3a1e}
 
 <!-- ═════ wallet ═════ -->
 <section class="view" id="v-wallet">
+  <div class="card banner" id="selfNoteCard"><h2><span class="r">ᚨ</span> Note to self — try it in one tap</h2>
+    <p class="mut">Send yourself an encrypted note. It is encrypted on this device, goes through the relays and comes back to you decrypted — exactly like a message to a friend. No tokens or SOL needed.</p>
+    <div class="row"><input id="snIn" placeholder="Write a note to yourself…" autocomplete="off" maxlength="2000"><button class="pri" id="bSnSend" type="button">✉ Send a note to myself</button></div>
+    <div id="snResult" style="display:none;margin-top:10px">
+      <div class="snlbl"><b>Your note, decrypted</b></div>
+      <div class="box" id="snPlain"></div>
+      <div class="chips" id="snStatus" style="margin-top:6px"></div>
+      <details class="adv" id="snEnc"><summary>How it looks encrypted</summary>
+        <div class="box mono" id="snCipher" style="word-break:break-all"></div>
+        <div class="mut" id="snCipherNote"></div>
+      </details>
+      <div class="row"><button class="sm" id="bSnOpen" type="button">Open the chat with myself</button></div>
+    </div>
+  </div>
   <div class="card banner warn" id="lockPrompt" style="display:none"><h2><span class="r">ᛟ</span> Set a password to protect your keys <span class="x bad">strongly recommended</span></h2>
     <p><b>Right now your keys are stored unencrypted in this browser.</b> Anyone who can open this device or browser profile, or a malicious browser extension, can copy them and spend your funds — and nobody can undo that. With a password your keys are encrypted on this device (AES-256-GCM, key from your password via PBKDF2, 600,000 rounds) and the app asks for it when you open it. Takes 10 seconds.</p>
     <p class="mut">If you forget the password, the keys cannot be recovered — save an encrypted backup file afterwards (Backup tab).</p>

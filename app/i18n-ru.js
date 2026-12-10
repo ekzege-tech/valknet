@@ -569,5 +569,14 @@ globalThis.VALK_I18N_RU = {
   "get SOL by hand": "получите SOL вручную",
   "strongly recommended": "настоятельно рекомендуется",
   "✔ SOL arrived — continuing…": "✔ SOL пришёл — продолжаем…",
-  "✔ SOL arrived.": "✔ SOL пришёл."
+  "✔ SOL arrived.": "✔ SOL пришёл.",
+  "Base64 of the hybrid X25519 + ML-KEM-768 envelope: {n} characters in total, first 120 shown. This is what the relay stores and forwards — it cannot read it.": "Base64 гибридного конверта X25519 + ML-KEM-768: всего {n} символов, показаны первые 120. Именно это хранит и пересылает релей — прочитать он не может.",
+  "Hello from me ✉": "Привет от меня ✉",
+  "How it looks encrypted": "Как это выглядит зашифрованным",
+  "Note to self — try it in one tap": "Заметка себе — попробуйте в одно касание",
+  "Open the chat with myself": "Открыть чат с собой",
+  "Send yourself an encrypted note. It is encrypted on this device, goes through the relays and comes back to you decrypted — exactly like a message to a friend. No tokens or SOL needed.": "Отправьте себе зашифрованную заметку. Она шифруется на этом устройстве, проходит через релеи и возвращается к вам расшифрованной — точно как сообщение другу. Токены и SOL не нужны.",
+  "Write a note to yourself…": "Напишите заметку себе…",
+  "Your note, decrypted": "Ваша заметка, расшифрованная",
+  "✉ Send a note to myself": "✉ Отправить заметку себе"
 };

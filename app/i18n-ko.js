@@ -567,5 +567,14 @@ globalThis.VALK_I18N_KO = {
   "get SOL by hand": "SOL을 직접 받기",
   "strongly recommended": "강력 권장",
   "✔ SOL arrived — continuing…": "✔ SOL 도착 — 계속합니다…",
-  "✔ SOL arrived.": "✔ SOL 도착."
+  "✔ SOL arrived.": "✔ SOL 도착.",
+  "Base64 of the hybrid X25519 + ML-KEM-768 envelope: {n} characters in total, first 120 shown. This is what the relay stores and forwards — it cannot read it.": "하이브리드 X25519 + ML-KEM-768 봉투의 Base64: 총 {n}자, 앞 120자 표시. 릴레이가 저장하고 전달하는 것이 바로 이것이며, 읽을 수는 없습니다.",
+  "Hello from me ✉": "내가 보내는 안녕 ✉",
+  "How it looks encrypted": "암호화하면 이렇게 보입니다",
+  "Note to self — try it in one tap": "나에게 메모 — 한 번에 체험",
+  "Open the chat with myself": "나와의 채팅 열기",
+  "Send yourself an encrypted note. It is encrypted on this device, goes through the relays and comes back to you decrypted — exactly like a message to a friend. No tokens or SOL needed.": "나에게 암호화된 메모를 보내 보세요. 이 기기에서 암호화되어 릴레이를 거쳐 복호화된 상태로 돌아옵니다. 친구에게 메시지를 보내는 것과 똑같습니다. 토큰이나 SOL이 필요 없습니다.",
+  "Write a note to yourself…": "나에게 메모를 쓰세요…",
+  "Your note, decrypted": "복호화된 내 메모",
+  "✉ Send a note to myself": "✉ 나에게 메모 보내기"
 };
