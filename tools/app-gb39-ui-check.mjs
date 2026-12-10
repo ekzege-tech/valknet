@@ -34,7 +34,7 @@ try {
   ok(await ev('!!document.getElementById("bNoteSelf") && document.getElementById("convList").innerText.length > 0'), 'chat: Note to self / New chat / Invite buttons + empty state');
   await click('#bNoteSelf'); await until('document.getElementById("chatRoom").style.display === ""', 5000);
   await ev('document.getElementById("msgIn").value = "hello me"'); await click('#bMsg');
-  const sent = await until('/delivered/.test(document.getElementById("roomState").textContent)', 30000, 200);
+  const sent = await until('/delivered/i.test(document.getElementById("roomState").textContent)', 30000, 200);
   out.firstMsgMs = Date.now() - c0; ok(sent !== null && out.firstMsgMs < 30000, `chat: first encrypted message to self delivered ${out.firstMsgMs} ms after opening the Chat tab (incl. scripted typing)`);
   await click('#bNewChat').catch(() => {}); await click('#bBack'); await click('#bNewChat'); await sleep(500);
   ok(await ev('document.getElementById("addCard").open'), 'chat: New chat opens the paste-link / scan-QR form');

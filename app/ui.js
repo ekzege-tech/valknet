@@ -188,25 +188,27 @@ function steps() {
   const sentMsgs = Object.values(S.msgs).reduce((n, l) => n + l.filter((m) => m.dir === 'out' && m.k === 'msg').length, 0);
   const sentPays = Object.values(S.msgs).reduce((n, l) => n + l.filter((m) => m.dir === 'out' && m.k === 'cheque').length, 0) + (S.prog.selfPays || 0);
   const waiting = S.cheques.filter((c) => c.status === 'new').length;
-  const chatDone = !!S.prog.chat || sentMsgs > 0;
+  const chatDone = !!S.prog.chat || sentMsgs > 0, tokSkip = !!S.prog.tokensSkip && !S.prog.tokens && !hasValk;
   return [
     { k: 'vault', done: true, t: T('Create your wallet'), d: LOCK ? T('Done — it lives only on this device, encrypted with your password.') : T('Done — it lives only on this device.') },
-    { k: 'tokens', done: !!S.prog.tokens || hasValk, t: T('Get free test tokens'), d: hasValk ? T('You have {n} VALK in your vault.', { n: fmt(valk) }) : S.prog.tokens ? T('Tokens received — waiting for the balance to update…') : T('Practice VALK + a little SOL for fees. One tap.'), btn: T('Get tokens'), act: () => getTokens($('bFaucet'), $('walOut')) },
-    { k: 'pay', done: !!S.prog.pay || S.cheques.some((c) => c.status === 'claimed'), t: T('Send a private payment'), d: waiting ? T('{n} payment(s) waiting in your Inbox — open it to move them into your vault.', { n: waiting }) : (S.prog.pay ? (sentPays ? T('Done — {n} private payment(s) sent.', { n: sentPays }) : T('Done.')) : hasValk ? T('Pay a friend — or try it on yourself first (about 5 seconds).') : T('Get test tokens first, then pay a friend or yourself.')), btn: T('Try it'), act: () => paySelf() },
-    { k: 'chat', done: chatDone, t: T('Start an encrypted chat'), d: chatDone ? T('Done — {n} encrypted message(s) sent.', { n: sentMsgs }) : T('Tap “Note to self” to send your first encrypted message in seconds.'), btn: T('Open chat'), act: () => { room = null; show('chat'); } },
+    { k: 'tokens', done: !!S.prog.tokens || hasValk, skipped: tokSkip, t: T('Get free test tokens'), d: hasValk ? T('You have {n} VALK in your vault.', { n: fmt(valk) }) : tokSkip ? T('Skipped — you can still send notes to yourself. Get tokens any time.') : S.prog.tokens ? T('Tokens received — waiting for the balance to update…') : S.faucetFail ? T('The free tap didn’t answer. Follow the steps below to get SOL by hand, or continue without it.') : T('Practice VALK + a little SOL for fees. One tap.'), btn: T('Get tokens'), act: () => getTokens($('bFaucet'), $('walOut')).catch(() => {}),
+      skipBtn: T('Continue without SOL'), skip: () => { S.prog.tokensSkip = Date.now(); save(); renderChecklist(); openSelfChat(); } },
+    { k: 'pay', wait: !hasValk, done: !!S.prog.pay || S.cheques.some((c) => c.status === 'claimed'), t: T('Send a private payment'), d: waiting ? T('{n} payment(s) waiting in your Inbox — open it to move them into your vault.', { n: waiting }) : (S.prog.pay ? (sentPays ? T('Done — {n} private payment(s) sent.', { n: sentPays }) : T('Done.')) : hasValk ? T('Pay a friend — or try it on yourself first (about 5 seconds).') : T('Needs a few test tokens (about 1 VALK and a little SOL for fees). Get them first — or skip this for now.')), btn: T('Try it'), act: () => paySelf() },
+    { k: 'chat', done: chatDone, t: T('Start an encrypted chat'), d: chatDone ? T('Done — {n} encrypted message(s) sent.', { n: sentMsgs }) : T('Tap “Note to self” to send your first encrypted message in seconds.'), btn: T('Open chat'), always: true, act: () => openSelfChat() },
     { k: 'secure', done: !!LOCK && !!S.prog.backup, t: T('Protect your keys'), d: !LOCK ? T('Set a password so your keys are encrypted on this device.') : !S.prog.backup ? T('Password set ✓ — now save an encrypted backup file.') : T('Done — password set and backup saved.'), btn: T('Protect'), act: () => show('keys') },
   ];
 }
 function renderChecklist() {
   if (!S) return;
-  const st = steps(), n = st.filter((x) => x.done).length, nextIdx = st.findIndex((x) => !x.done);
+  const st = steps(), n = st.filter((x) => x.done).length, nextIdx = st.findIndex((x) => !x.done && !x.skipped && !x.wait);
   $('checkCount').textContent = `${n} / ${st.length}`; $('checkBar').style.width = (n / st.length * 100) + '%';
-  $('checkList').innerHTML = st.map((x, i) => `<li class="${x.done ? 'done' : ''}${i === nextIdx ? ' next' : ''}"><span class="ck">${x.done ? '✓' : i + 1}</span><div class="t"><b>${esc(x.t)}</b><small>${esc(x.d)}</small></div>${!x.done && i === nextIdx ? `<button class="sm pri" data-step="${i}">${esc(x.btn)}</button>` : ''}</li>`).join('');
+  $('checkList').innerHTML = st.map((x, i) => `<li class="${x.done ? 'done' : ''}${i === nextIdx ? ' next' : ''}"><span class="ck">${x.done ? '✓' : x.skipped ? '↷' : i + 1}</span><div class="t"><b>${esc(x.t)}</b><small>${esc(x.d)}</small></div>${!x.done && (i === nextIdx || x.skipped || x.always) ? `<button class="sm${i === nextIdx ? ' pri' : ''}" data-step="${i}">${esc(x.btn)}</button>` : ''}${!x.done && !x.skipped && x.skipBtn && i === nextIdx ? `<button class="sm ghost" data-skip="${i}">${esc(x.skipBtn)}</button>` : ''}</li>`).join('');
   $('checkList').querySelectorAll('[data-step]').forEach((b) => b.onclick = () => st[+b.dataset.step].act());
+  $('checkList').querySelectorAll('[data-skip]').forEach((b) => b.onclick = () => st[+b.dataset.skip].skip());
   const all = n === st.length; $('checkCard').style.display = all && S.prog.checkHidden ? 'none' : '';
   if (all && !S.prog.checkHidden) { S.prog.checkHidden = Date.now(); save(); }
   $('dotKeys').style.display = (!LOCK || !S.prog.backup) && n >= 3 ? 'block' : 'none';
-  renderLockPrompt();
+  renderLockPrompt(); renderFaucetHelp();
 }
 
 // ── wallet ──
@@ -272,24 +274,57 @@ document.querySelectorAll('#rcvMode button').forEach((b) => b.onclick = () => { 
 $('bRcvCopy').onclick = () => copy($('rcvVal').textContent);
 $('bRcvShare').onclick = () => rcvMode === 'contact' ? share(T('Message me or pay me privately on ValkNet (practice network)'), inviteLink()) : copy(KP.address);
 $('bRefresh').onclick = () => { set($('walOut'), ''); refreshBal(); };
-$('bAirdrop').onclick = async () => { await copy(KP.address); window.open('https://faucet.solana.com/', '_blank', 'noopener'); set($('walOut'), T('Your address is copied. Paste it at <a href="https://faucet.solana.com/" target="_blank" rel="noopener">faucet.solana.com ↗</a> (choose “devnet”), then tap Refresh.'), 'mut'); };
+$('bAirdrop').onclick = async () => { await copy(KP.address); window.open('https://faucet.solana.com/', '_blank', 'noopener'); openFaucetHelp(); set($('walOut'), T('Your address is copied. Paste it at <a href="https://faucet.solana.com/" target="_blank" rel="noopener">faucet.solana.com ↗</a> (choose “devnet”), then tap Refresh.'), 'mut'); };
 
-/** Free test tokens: fee-sponsored (needs 0 SOL). Falls back to the user-pays tap if sponsoring is used up and the user has some SOL. */
+/** Free test tokens: fee-sponsored (needs 0 SOL). Retries with backoff, then falls back to the user-paid tap / an RPC airdrop (see V.requestTokensResilient).
+ *  When every source fails, the manual "get SOL by hand" panel opens and watches the balance. */
 async function getTokens(btn, out, quiet) {
   if (btn) btn.disabled = true; if (out) set(out, spin(T('Getting your free test tokens… (about 10 seconds)')), 'mut');
+  const prog = (x) => { if (out) set(out, spin(x.via === 'sponsored' ? (x.n > 1 ? T('Still trying… attempt {n} of {of}', x) : T('Getting your free test tokens… (about 10 seconds)')) : T('Trying another source…')), 'mut'); };
   try {
-    let r;
-    try { r = await V.requestSponsored(KP, MV.address); } // VALK lands straight in the vault's token account
-    catch (e) {
-      if (e.code !== 'SPONSOR_OUT') throw e;
-      const b = await V.getBalances(KP.address); if (b.lamports < 2500000n) throw new Error(T('Free fee sponsoring is used up for today. Get a little practice SOL at faucet.solana.com (tap “Need more practice SOL?”), then try again.'));
-      r = await V.requestFaucet(KP);
-    }
+    const r = await V.requestTokensResilient(KP, MV.address, { onAttempt: prog });
+    delete S.faucetFail; stopFaucetWatch();
     await vaultReady().catch(() => {});
-    mark('tokens'); if (out) set(out, (r.sponsored ? T('✔ You received {n} free test VALK and a little SOL for fees.', { n: fmt(r.amount) }) : T('✔ You received {n} free test VALK.', { n: fmt(r.amount) })) + ` ${txLink(r.signature)}`, 'ok'); else toast(T('Free test tokens received')); refreshBal();
-  } catch (er) { if (out) set(out, esc(errMsg(er)), 'bad'); else toast(errMsg(er)); throw er; }
+    mark('tokens'); const link = r.signature ? ` ${txLink(r.signature)}` : '';
+    if (out) set(out, (r.sponsored ? T('✔ You received {n} free test VALK and a little SOL for fees.', { n: fmt(r.amount) }) : T('✔ You received {n} free test VALK.', { n: fmt(r.amount) })) + link, 'ok'); else toast(T('Free test tokens received')); refreshBal();
+  } catch (er) {
+    S.faucetFail = Date.now(); save(); renderFaucetHelp(); renderChecklist();
+    if (out) set(out, esc(errMsg(er)) + ' ' + T('No worries — follow the steps below to get SOL by hand.'), 'bad'); else toast(errMsg(er)); throw er; }
   finally { if (btn) btn.disabled = false; }
 }
+// Manual fallback: copy address → faucet.solana.com (devnet) → the app polls the fee key's balance and carries on by itself.
+let faucetWatchT = 0;
+const stopFaucetWatch = () => { clearInterval(faucetWatchT); faucetWatchT = 0; };
+const hasValkNow = () => !!(S && S.lastBal && BigInt(S.lastBal.valk) > 0n);
+function renderFaucetHelp() {
+  const c = $('faucetHelp'); if (!c || !S || !KP) return;
+  const on = !!S.faucetFail && !hasValkNow() && !S.prog.tokensSkip;
+  c.style.display = on ? '' : 'none'; $('fhAddr').textContent = KP.address;
+  if (on) startFaucetWatch(); else stopFaucetWatch();
+}
+async function faucetTick(manual) {
+  if (!S || !KP || (document.hidden && !manual)) return false;
+  try {
+    const k = await V.getBalances(KP.address); const base = faucetTick.base ??= k.lamports; faucetTick.hadValk ??= k.valk > 0n;
+    if ((k.valk > 0n && !faucetTick.hadValk) || k.lamports >= base + 20000000n || (manual && k.lamports >= 100000000n)) {
+      stopFaucetWatch(); const o = $('fhOut'); set(o, spin(T('✔ SOL arrived — continuing…')), 'mut');
+      await vaultReady().catch(() => {});
+      try { await getTokens(null, o, true); } catch (e) { set(o, T('✔ SOL arrived.') + ' ' + esc(errMsg(e)), 'bad'); }
+      refreshBal(); return true;
+    }
+    if (manual) set($('fhOut'), T('No SOL yet — it can take up to a minute after you request it. We keep checking.'), 'mut');
+  } catch (e) { if (manual) set($('fhOut'), esc(errMsg(e)), 'bad'); }
+  return false;
+}
+function startFaucetWatch() {
+  if (faucetWatchT || !S || !KP) return; const t0 = Date.now(); faucetTick.base = undefined; faucetTick.hadValk = undefined; faucetTick();
+  faucetWatchT = setInterval(() => { if (Date.now() - t0 > 20 * 60000) return stopFaucetWatch(); faucetTick(); }, 4000);
+}
+$('bFhCopy').onclick = () => copy(KP.address);
+$('bFhOpen').onclick = async () => { await copy(KP.address); window.open('https://faucet.solana.com/', '_blank', 'noopener'); };
+$('bFhCheck').onclick = () => faucetTick(true);
+$('bFhSkip').onclick = () => { S.prog.tokensSkip = Date.now(); save(); stopFaucetWatch(); renderFaucetHelp(); renderChecklist(); openSelfChat(); };
+const openFaucetHelp = () => { S.faucetFail = S.faucetFail || Date.now(); save(); renderFaucetHelp(); scrollToEl($('faucetHelp')); };
 $('bFaucet').onclick = () => getTokens($('bFaucet'), $('walOut')).catch(() => {});
 
 // ── Swap to VALK (devnet demo) ──
@@ -360,8 +395,11 @@ async function doSend(c, amt, memo, out, pg = null) {
   if (!self) { upsertContact(c); pushMsg(c.id, { dir: 'out', k: 'cheque', text: T('You sent {a} VALK privately', { a: fmt(amt) }), sig: r.signature, ts: Date.now() }); }
   else S.prog.selfPays = (S.prog.selfPays || 0) + 1;
   mark('pay');
-  set(out, pg.html() + T('✔ Sent {a} VALK privately in {s} s, vault → vault (Winternitz signatures; your change stays in your vault under one-time key #{k}).', { a: fmt(amt), s: secs, k: r.position }) + ` ${txLink(r.signature)}<br>` + (self ? T('It will appear in your <b>Inbox</b> in a few seconds — tap “Move to my vault” there.') : r.delivered ? T('Your friend was notified with an encrypted note.') : `<span class="bad">${T('We couldn’t reach the message server. Copy this note and send it to them yourself:')}</span>`) +
-    (r.delivered ? '' : `<div class="box mono" style="margin-top:6px">${esc(r.note)}</div>`), 'ok');
+  const chip = (ok, txt) => `<span class="chip ${ok ? 'ok' : 'bad'}">${ok ? '✓' : '✗'} ${esc(txt)}</span>`;
+  set(out, pg.html() + `<div class="chips">${chip(true, T('Confirmed on-chain'))} ${chip(!!r.delivered, r.delivered ? T('Note delivered via relay') : T('Note not delivered'))}</div>` + T('✔ Sent {a} VALK privately in {s} s, vault → vault (Winternitz signatures; your change stays in your vault under one-time key #{k}).', { a: fmt(amt), s: secs, k: r.position }) + ` ${txLink(r.signature)}<br>` + (self ? T('It will appear in your <b>Inbox</b> in a few seconds — tap “Move to my vault” there.') : r.delivered ? T('Your friend was notified with an encrypted note.') : `<span class="bad">${T('We couldn’t reach the message server. Copy this note and send it to them yourself:')}</span>`) +
+    (r.delivered ? '' : `<div class="row"><button class="sm" id="bNoteRetry">${esc(T('Retry'))}</button></div><div class="box mono" style="margin-top:6px">${esc(r.note)}</div>`), 'ok');
+  const nr = $('bNoteRetry'); if (nr) nr.onclick = async () => { nr.disabled = true; nr.textContent = T('Sending to relay…');
+    try { await V.sendEnvelope({ k: 'cheque', note: r.note, f: ME.id, ts: Date.now() }, ID.sk, c, undefined, sigOptsFor(c.id)); nr.outerHTML = chip(true, T('Note delivered via relay')); } catch (_) { nr.disabled = false; nr.textContent = T('Retry'); toast(T('The message server isn’t answering. Please try again shortly.')); } };
   if (self) setTimeout(() => pollOnce(true), 2500);
   refreshBal(); return r;
 }
@@ -388,8 +426,10 @@ async function paySelf() {
   // a balance read in the last minute is good enough for this pre-check (appSend re-checks on chain); refresh in the background
   const lb = S.lastBal, fresh = lb && lb.at && Date.now() - lb.at < 60_000 && BigInt(lb.valk) >= 1000000000n && BigInt(lb.fee) + BigInt(lb.sol) >= 4000000n;
   const b = fresh ? (refreshBal().catch(() => null), { vault: { valk: BigInt(lb.valk), sol: BigInt(lb.sol) }, fee: { lamports: BigInt(lb.fee) } }) : await refreshBal();
-  if (b && b.vault.valk < 1000000000n) { set($('sendOut'), T('You need some test tokens first — tap “Get free test tokens” above.'), 'bad'); return; }
-  if (b && b.fee.lamports + b.vault.sol < 4000000n) { set($('sendOut'), T('You need a little SOL for fees — tap “Get free test tokens” (it includes some).'), 'bad'); return; }
+  if (b && (b.vault.valk < 1000000000n || b.fee.lamports + b.vault.sol < 4000000n)) {
+    const need = [b.vault.valk < 1000000000n ? T('at least 1 VALK') : '', b.fee.lamports + b.vault.sol < 4000000n ? T('about 0.004 SOL for network fees') : ''].filter(Boolean).join(' + ');
+    set($('sendOut'), T('A private payment needs {need}. You have {v} VALK and {s} SOL. Tap “Get free test tokens” (it includes both), or', { need, v: fmt(b.vault.valk), s: fmt(b.fee.lamports + b.vault.sol) }) + ' <a href="#" id="payNeedSol">' + T('get SOL by hand') + '</a>.', 'bad');
+    const l = $('payNeedSol'); if (l) l.onclick = (ev) => { ev.preventDefault(); openFaucetHelp(); }; return; }
   if (busy) return; busy = true;
   try { await doSend(V.parseContact(ME.meta), '1000000000', T('test payment to myself'), out, pg); } catch (er) { set($('sendOut'), esc(errMsg(er)), 'bad'); }
   busy = false; renderChecklist();
@@ -537,7 +577,7 @@ function renderRoom() {
     const ttlNote = m.exp ? ` · <span class="ttl">${left < 60000 ? T('disappears in under a minute') : T('disappears at {t}', { t: new Date(m.exp).toLocaleString() })}</span>` : '';
     return `<div class="msg ${m.dir}${m.k === 'cheque' ? ' cheque' : ''}${m.k === 'sys' ? ' sys' : ''}${m.ses ? ' ses' : ''}">${m.k === 'cheque' ? 'ᛉ ' : ''}${esc(m.text)}<small>${new Date(m.ts).toLocaleString()}${m.sig ? ' · <a href="' + V.explorerTx(m.sig) + '" target="_blank" rel="noopener">' + T('view payment ↗') + '</a>' : ''}${m.unverified ? ' · <span class="bad">couldn’t verify sender</span>' : ''}${m.pq ? ' · <span class="pqb" title="Signed with Ed25519 + ML-DSA-65 (FIPS 204) by the key pinned for this contact">ᛟ PQ-signed</span>' : ''}${m.ses ? ' · <span class="pqb notranslate" translate="no" title="ephemeral session">ᛟ⧗</span>' : ''}${ttlNote}</small></div>`;
   }).join('')
-    : (room === ME.id ? `<div class="empty"><b>${T('Your private notepad ✉')}</b>${T('Type anything and press Send. It is encrypted on this device, travels through the relays and comes back — exactly like a message to a friend.')}</div>`
+    : (room === ME.id ? `<div class="empty"><b>${T('Your private notepad ✉')}</b>${T('Type anything and press Send. It is encrypted on this device, travels through the relays and comes back — exactly like a message to a friend.')} <b>${T('No tokens or SOL needed.')}</b></div>`
       : `<div class="empty"><b>${T('Say hello 👋')}</b>${T('Only you and {n} can read this. Messages are encrypted on your device before they leave it.', { n: esc(c.name || T('your friend')) })}</div>`);
   conv.scrollTop = conv.scrollHeight;
 }
@@ -609,20 +649,38 @@ $('bSesRotate').onclick = async () => {
 $('bSesBurn').onclick = async () => { const cid = room; if (!cid || !sesOf(cid) || !confirm(T('Burn this session? Its keys and this chat’s session messages will be wiped on both devices.'))) return; await burnSession(cid, false); if (room === cid) renderRoom(); };
 $('sesAuto').onchange = () => { if (!room) return; (S.sesAuto ||= {})[room] = Number($('sesAuto').value) || 0; if (sesLive(room)) sesArm(room); save(); renderRoom(); };
 $('bMsg').onclick = sendMsg; $('msgIn').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMsg(); } };
+// Relay status line: ✓ Encrypted → ⟳ Sending to relay → ✓ Delivered to N relay(s), or ✗ + Retry.
+function relayStatus(stage, n, msg) {
+  const el = $('roomState'), c = (cls, s) => `<span class="chip ${cls}">${s}</span>`;
+  const enc = stage === 'enc' ? c('cur', '<span class="spin"></span>' + esc(T('Encrypting…'))) : c('ok', '✓ ' + esc(T('Encrypted')));
+  const snd = stage === 'enc' ? c('', '○ ' + esc(T('Relay'))) : stage === 'send' ? c('cur', '<span class="spin"></span>' + esc(T('Sending to relay…'))) : stage === 'ok' ? c('ok', '✓ ' + esc(T('Delivered to {n} relay(s)', { n }))) : stage === 'local' ? c('bad', '! ' + esc(T('Relay unreachable'))) : c('bad', '✗ ' + esc(T('Not delivered')));
+  el.innerHTML = enc + ' ' + snd + (stage === 'local' ? ' ' + c('ok', '✓ ' + esc(T('Saved on this device'))) : '') + (stage === 'err' ? ` <button class="sm" id="bMsgRetry">${esc(T('Retry'))}</button> <small class="bad">${esc(msg || '')}</small>` : '');
+  const rb = $('bMsgRetry'); if (rb) rb.onclick = sendMsg;
+}
 async function sendMsg() {
   const t = $('msgIn').value.trim(); if (!t || !room) return; const c = S.contacts[room];
-  $('roomState').innerHTML = spin(T('Encrypting…'));
+  relayStatus('enc');
   try {
     const ttl = chatTtl(room), now = Date.now(), exp = ttl ? now + ttl : 0;
-    const ss = room !== ME.id && sesLive(room), cid = room;
-    if (ss) {
-      const w = V.sesEncrypt(ss, t); save(); await sesWire(cid, { ...w, ts: now }, exp);
-      if (V.sesNeedsRotate(ss)) { try { const rw = V.sesRotate(ss); save(); sesWire(cid, rw).catch(() => {}); } catch (_) {} }
-    } else await V.sendEnvelope({ k: 'msg', b: t, f: ME.id, ts: now }, ID.sk, V.parseContact(c.meta), exp || undefined, sigOptsFor(room));
+    const ss = room !== ME.id && sesLive(room), cid = room; let res = null, local = false;
+    try {
+      if (ss) {
+        const w = V.sesEncrypt(ss, t); save(); relayStatus('send'); res = await sesWire(cid, { ...w, ts: now }, exp);
+        if (V.sesNeedsRotate(ss)) { try { const rw = V.sesRotate(ss); save(); sesWire(cid, rw).catch(() => {}); } catch (_) {} }
+      } else {
+        const e = V.clampRelayExp(exp || undefined), contact = V.parseContact(c.meta), body = { k: 'msg', b: t, f: ME.id, ts: now };
+        const packet = V.sealEnvelope(e ? { ...body, exp: e } : body, ID.sk, contact, sigOptsFor(room)); relayStatus('send');
+        res = await V.relayPostMulti(contact.mbox, packet, e || undefined);
+      }
+    } catch (er) {
+      if (cid !== ME.id) throw er;
+      local = true; // a note to yourself never needs the network (or any SOL): keep it on this device when the relay is down
+    }
     pushMsg(cid, { dir: 'out', k: 'msg', text: t, ts: now, exp: exp || undefined, ...(ss ? { ses: ss.sid } : {}) }); mark('chat'); $('msgIn').value = '';
-    $('roomState').textContent = exp ? T('✔ delivered · will disappear') : T('✔ delivered (end-to-end encrypted)'); renderRoom();
+    renderRoom();
+    if (local) relayStatus('local'); else relayStatus('ok', (res && res.delivered && res.delivered.length) || 1);
   }
-  catch (e) { $('roomState').innerHTML = '<span class="bad">' + esc(errMsg(e)) + '</span>'; }
+  catch (e) { relayStatus('err', 0, errMsg(e)); }
 }
 $('bPayContact').onclick = () => { sendMode = 'stealth'; show('wallet'); renderWallet(); $('toContact').value = room; $('toAddr').value = ''; scrollToEl($('sendCard')); $('amt').focus(); };
 $('bMyCopy').onclick = () => copy(inviteLink());
@@ -905,11 +963,14 @@ function renderLockState() {
 }
 function renderLockPrompt() {
   const c = $('lockPrompt'); if (!c || !S) return;
-  c.style.display = !LOCK && (!S.lockPrompted || Date.now() - S.lockPrompted > 7 * 86_400_000) ? '' : 'none';
+  c.style.display = !LOCK && (!S.lockPrompted || Date.now() - S.lockPrompted > 2 * 86_400_000) ? '' : 'none';
 }
 $('lpForm').onsubmit = async (e) => { e.preventDefault(); const pw = $('lpPw').value, bad = pwProblem(pw, $('lpPw2').value); if (bad) return set($('lpOut'), esc(bad), 'bad');
   $('bLpSet').disabled = true; try { await setPassword(pw, $('lpOut')); $('lpPw').value = $('lpPw2').value = ''; setTimeout(renderLockPrompt, 4000); } catch (er) { set($('lpOut'), esc(errMsg(er)), 'bad'); } $('bLpSet').disabled = false; };
-$('bLpLater').onclick = () => { S.lockPrompted = Date.now(); save(); renderLockPrompt(); toast(T('You can set a password any time in Backup')); };
+// Skipping needs an explicit confirmation, and the prompt comes back after 2 days.
+$('bLpLater').onclick = () => { $('lpRisk').style.display = ''; scrollToEl($('lpRisk'), 'center'); };
+$('bLpBack').onclick = () => { $('lpRisk').style.display = 'none'; $('lpPw').focus(); };
+$('bLpRisk').onclick = () => { S.lockPrompted = Date.now(); S.lockSkips = (S.lockSkips || 0) + 1; save(); $('lpRisk').style.display = 'none'; renderLockPrompt(); toast(T('You can set a password any time in Backup')); };
 $('pwForm').onsubmit = async (e) => { e.preventDefault(); const pw = $('pwNew').value, bad = pwProblem(pw, $('pwNew2').value); if (bad) return set($('pwOut'), esc(bad), 'bad');
   $('bPwSet').disabled = true; try { await setPassword(pw, $('pwOut')); $('pwNew').value = $('pwNew2').value = ''; } catch (er) { set($('pwOut'), esc(errMsg(er)), 'bad'); } $('bPwSet').disabled = false; };
 $('bPwOff').onclick = async () => { if (!LOCK || !confirm(T('Remove the password? Your keys will be stored unencrypted in this browser again.'))) return; LOCK = null; await save(); $('bLock').hidden = true; renderLockState(); renderChecklist(); set($('pwOut'), T('Password removed. Your keys are stored unencrypted again.'), 'mut'); };

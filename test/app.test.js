@@ -171,6 +171,40 @@ test('app faucet (sponsored): кран — плательщик комиссий
   } finally { globalThis.fetch = realFetch; }
 });
 
+test('app faucet (resilient): повтор с backoff при сбое релея; недоступные источники → код ошибки для ручного фолбэка', async () => {
+  const faucetSeed = V.rnd(32), fk = V.edKeypair(faucetSeed), user = V.edKeypair(V.rnd(32)), bh = base58Encode(Buffer.from(V.rnd(32)));
+  let sent = 0, airdrops = 0;
+  const rpcMock = async (body, faucetLamports = 200_000_000) => {
+    const { method, params } = JSON.parse(body);
+    const isF = params[0] === fk.address, tok = (amt) => ({ value: amt ? [{ pubkey: 'x', account: { data: { parsed: { info: { tokenAmount: { amount: String(amt), decimals: 9 } } } } } }] : [] });
+    if (method === 'requestAirdrop') { airdrops++; return new Response('{}', { status: 410 }); }
+    const r = { getBalance: { value: isF ? faucetLamports : 0 }, getTokenAccountsByOwner: isF ? tok('1000000000000000') : tok(0),
+      getLatestBlockhash: { value: { blockhash: bh } }, sendTransaction: 'ok', getSignatureStatuses: { value: [{ confirmationStatus: 'confirmed', err: null }] } }[method];
+    if (method === 'sendTransaction') sent++;
+    return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: r }), { headers: { 'content-type': 'application/json' } });
+  };
+  const realFetch = globalThis.fetch; globalThis.fetch = async () => { throw new Error('no network'); };
+  try {
+    const w = await localWorker({ faucetSeed: V.b58enc(faucetSeed) });
+    let flaky = 2, sleeps = [];
+    const mk = (lamports, failPosts) => { const C = loadCore({ fetchImpl: (url, init) => {
+      if (String(url).includes('solana.com')) return rpcMock(init.body, lamports);
+      if (String(url).endsWith('/api/faucet') && init && init.method === 'POST' && failPosts.n-- > 0) return Promise.resolve(new Response('{"error":"boom"}', { status: 502 }));
+      return fetchVia(w)(url, init); } }); C.APP.sleep = async (ms) => { sleeps.push(ms); }; return C; };
+    const C = mk(undefined, { n: 2 });
+    const r = await C.requestTokensResilient(user, null);
+    assert.equal(r.amount, 100_000_000_000n); assert.equal(sent, 1, 'после двух сбоев релея третья попытка прошла');
+    assert.deepEqual(sleeps.filter((x) => x >= 1200), [1200, 2400], 'экспоненциальный backoff');
+    const E = mk(1_000_000, { n: 0 });
+    const err = await E.requestTokensResilient(V.edKeypair(V.rnd(32)), null).catch((e) => e);
+    assert.equal(err.code, 'SPONSOR_OUT', 'нет SOL у крана → код сохраняется для UI-фолбэка');
+    assert.ok(airdrops >= 1, 'пробуем airdrop один раз');
+    const D = mk(undefined, { n: 99 });
+    const dead = await D.requestTokensResilient(V.edKeypair(V.rnd(32)), null).catch((e) => e); assert.match(String(dead.message), /relay HTTP 502|boom/, 'после всех попыток — исходная ошибка');
+    assert.equal(C.isTransientErr(new Error('relay HTTP 502')), true); assert.equal(C.isTransientErr(Object.assign(new Error('x'), { code: 'EMPTY' })), false);
+  } finally { globalThis.fetch = realFetch; }
+});
+
 test('app: ссылки-приглашения и запросы платежа — разбор, нормализация и защита от мусора', () => {
   const id = 'ab'.repeat(16), o = 'https://valknet-app.valknet.workers.dev';
   const inv = V.makeLink(o, { type: 'invite', id, name: 'Nikolay <b>' }); assert.equal(inv, `${o}/#c=${id}&n=Nikolay+b`);

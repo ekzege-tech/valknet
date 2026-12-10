@@ -156,6 +156,8 @@ ol.check li.done .t{color:var(--mut);text-decoration:line-through}
 ol.check .t{flex:1;min-width:0}ol.check .t small{display:block;color:var(--mut);font-size:12px}
 ol.check li.next .t b{color:var(--gold2)}
 .empty{text-align:center;color:var(--mut);padding:16px 8px}.empty b{display:block;color:var(--txt);margin-bottom:4px}.empty .row{justify-content:center}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border-radius:10px;font-size:12px;border:1px solid var(--line2);color:var(--mut);margin:2px 2px 2px 0}.chip.ok{color:var(--ok);border-color:#1f6b4a}.chip.bad{color:var(--bad);border-color:#7a2f2f}.chip.cur{color:var(--gold2);border-color:var(--gold)}.chips{margin:6px 0}
+ol.fhsteps{margin:6px 0 8px 18px;padding:0}ol.fhsteps li{margin:5px 0}.banner.warn{border-color:var(--bad);background:#1c0d0d}
 .banner{border:1px solid var(--gold);background:#1a130a;border-radius:6px;padding:10px 12px}
 .ses{margin:10px 0 6px;padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:linear-gradient(180deg,rgba(143,227,255,.04),rgba(0,0,0,0))}
 .ses.live{border-color:var(--gold);box-shadow:0 0 14px rgba(212,168,75,.15)}
@@ -255,15 +257,27 @@ button.burn{color:var(--ember);border-color:#6a3a1e}
 
 <!-- ═════ wallet ═════ -->
 <section class="view" id="v-wallet">
+  <div class="card banner warn" id="lockPrompt" style="display:none"><h2><span class="r">ᛟ</span> Set a password to protect your keys <span class="x bad">strongly recommended</span></h2>
+    <p><b>Right now your keys are stored unencrypted in this browser.</b> Anyone who can open this device or browser profile, or a malicious browser extension, can copy them and spend your funds — and nobody can undo that. With a password your keys are encrypted on this device (AES-256-GCM, key from your password via PBKDF2, 600,000 rounds) and the app asks for it when you open it. Takes 10 seconds.</p>
+    <p class="mut">If you forget the password, the keys cannot be recovered — save an encrypted backup file afterwards (Backup tab).</p>
+    <form id="lpForm" autocomplete="off"><div class="row"><input id="lpPw" type="password" placeholder="New password (8+ characters)" autocomplete="new-password"><input id="lpPw2" type="password" placeholder="Repeat password" autocomplete="new-password"></div>
+    <div class="row"><button class="pri big" id="bLpSet" type="submit">Set password &amp; encrypt my keys</button></div>
+    <div class="row"><button class="ghost sm" id="bLpLater" type="button">Skip (not recommended)</button></div></form>
+    <div class="note bad" id="lpRisk" style="display:none"><b>Skip without a password?</b> Your keys will stay readable by anything that can open this browser profile. We will remind you again in 2 days.
+      <div class="row"><button class="sm" id="bLpRisk" type="button">I understand the risk</button><button class="pri sm" id="bLpBack" type="button">Go back and set a password</button></div></div>
+    <div class="out" id="lpOut"></div>
+  </div>
+  <div class="card banner" id="faucetHelp" style="display:none"><h2><span class="r">ᚠ</span> Didn’t work? Here’s how to get SOL by hand in 30 seconds</h2>
+    <ol class="fhsteps"><li>Copy your address: <button class="sm" id="bFhCopy" type="button">Copy my address</button> <span class="mono" id="fhAddr"></span></li>
+      <li>Open <a href="https://faucet.solana.com/" target="_blank" rel="noopener">faucet.solana.com ↗</a>, choose <b>Devnet</b>, paste the address and request 1 SOL.</li>
+      <li>Come back here. We check your balance every few seconds and carry on by ourselves when the SOL arrives.</li></ol>
+    <div class="row"><button class="pri" id="bFhOpen" type="button">Copy address &amp; open faucet.solana.com</button><button class="sm" id="bFhCheck" type="button">I did it — check now</button><button class="ghost sm" id="bFhSkip" type="button">Continue without SOL</button></div>
+    <div class="note">You can use “Note to self” and the encrypted chat without any SOL. Only payments need tokens.</div>
+    <div class="out" id="fhOut"></div>
+  </div>
   <div class="card" id="checkCard"><h2><span class="r">ᛞ</span> Getting started <span class="x" id="checkCount"></span></h2>
     <div class="bar"><i id="checkBar"></i></div>
     <ol class="check" id="checkList"></ol>
-  </div>
-  <div class="card banner" id="lockPrompt" style="display:none"><h2><span class="r">ᛟ</span> Protect your keys with a password</h2>
-    <p class="mut">Right now your keys sit unencrypted in this browser. With a password they are encrypted on this device (AES-256-GCM, key from your password via PBKDF2, 600,000 rounds), and the app asks for it when you open it.</p>
-    <form id="lpForm" autocomplete="off"><div class="row"><input id="lpPw" type="password" placeholder="New password (8+ characters)" autocomplete="new-password"><input id="lpPw2" type="password" placeholder="Repeat password" autocomplete="new-password"></div>
-    <div class="row"><button class="pri" id="bLpSet" type="submit">Encrypt my keys</button><button class="ghost sm" id="bLpLater" type="button">Not now</button></div></form>
-    <div class="out" id="lpOut"></div>
   </div>
   <div class="card" id="payReq" style="display:none"><h2><span class="r">ᛉ</span> Payment request</h2>
     <div id="payReqText"></div><div class="row"><button class="pri" id="bPayReqGo">Review &amp; pay</button><button class="ghost" id="bPayReqX">Dismiss</button></div>

@@ -1039,7 +1039,7 @@ function openEnvelope(packet, sk, { pkOf = null } = {}) {
 function verifySender(contact, senderPub) { return eq(contact.route.x, senderPub); }
 async function relayJson(path, init) {
   const res = await APP.fetch(APP.relay + path, init); const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(j.error || `relay HTTP ${res.status}`); return j;
+  if (!res.ok) throw Object.assign(new Error(j.error || `relay HTTP ${res.status}`), { status: res.status }); return j;
 }
 const RELAY_MAX_TTL_MS = 14 * 24 * 3600 * 1000;
 const CHAT_TTL = { off: 0, '1h': 3600_000, '24h': 86_400_000, '7d': 7 * 86_400_000 };
@@ -1289,6 +1289,38 @@ async function requestSponsored(kp, vault = null) {
   await rpc('sendTransaction', [b64std(raw), { encoding: 'base64', preflightCommitment: 'confirmed' }]);
   await confirmSig(signature);
   return { signature, amount, drip, sponsored: true, balanceBefore: mine0 };
+}
+
+/** Worth retrying: network hiccup, rate limit, relay/RPC 5xx, stale blockhash or a slow confirmation. Coded errors (EMPTY, SPONSOR_OUT) and rule refusals (24 h limit) are final. */
+const isTransientErr = (e) => !(e && e.code) && ((e && (e.status >= 500 || e.status === 429)) || /Failed to fetch|NetworkError|Load failed|fetch failed|network|timeout|timed out|429|HTTP 5\d\d|relay HTTP|relay offline|blockhash|confirmation timeout|ECONN|ETIMEDOUT/i.test(String((e && e.message) || e)));
+/** Reliable test tokens: (1) the fee-sponsored tap, retried with exponential backoff on transient errors (a transaction that landed
+ *  despite an error is detected through the balance); (2) if sponsoring is used up or the tap stays unreachable: the user-paid tap
+ *  when the fee key has SOL, or a public RPC airdrop first (usually closed on devnet, tried once) and then the user-paid tap.
+ *  onAttempt({ via, n, of }) reports progress. Throws the first error (code kept: SPONSOR_OUT / EMPTY) so the UI can show the manual fallback. */
+async function requestTokensResilient(kp, vault = null, { tries = 3, base = 1200, onAttempt = () => {} } = {}) {
+  const have = async () => { try { return (await getBalances(vault || kp.address)).valk; } catch (_) { return null; } };
+  const v0 = await have(); let first = null;
+  for (let i = 0; i < tries; i++) {
+    onAttempt({ via: 'sponsored', n: i + 1, of: tries });
+    try { return await requestSponsored(kp, vault); }
+    catch (e) {
+      first ||= e;
+      const v1 = await have(); if (v0 != null && v1 != null && v1 > v0) return { signature: '', amount: v1 - v0, drip: 0n, sponsored: true, landed: true };
+      if (!isTransientErr(e) || i === tries - 1) break;
+      await APP.sleep(base * 2 ** i);
+    }
+  }
+  if (first && first.code !== 'SPONSOR_OUT' && !isTransientErr(first)) throw first; // EMPTY / limits: another path would hit the same wall
+  try {
+    let fee = 0n; try { fee = (await getBalances(kp.address)).lamports; } catch (_) {}
+    if (fee < 2500000n) { onAttempt({ via: 'airdrop', n: 1, of: 1 }); const res = await APP.fetch(APP.rpc, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'requestAirdrop', params: [kp.address, 1000000000] }) }); // one quick shot, no 429 backoff: devnet usually answers 410/429 here
+      const j = res.ok ? await res.json() : {}; if (!j.result) throw new Error('airdrop unavailable'); await confirmSig(j.result, 20000); }
+    for (let i = 0; i < 2; i++) {
+      onAttempt({ via: 'user-paid', n: i + 1, of: 2 });
+      try { return await requestFaucet(kp); } catch (e) { if (!isTransientErr(e) || i === 1) throw e; await APP.sleep(base * 2 ** i); }
+    }
+  } catch (_) { /* fall through: report the original reason */ }
+  throw first || new Error('no test token source answered');
 }
 
 // ── Swap to VALK + pay network fees in VALK (devnet demo; mainnet = config change) ──
@@ -1612,7 +1644,7 @@ if (typeof globalThis !== 'undefined') globalThis.VALK = {
   MLKEM, pqIdOf, pqAddrOf, parsePQAddr, encryptPacketPQ, openAny, encryptPacket, metaOf, metaPQOf, parseMetaPQ, stealthCreate, stealthCreatePQ, stealthDerive, stealthDerivePQ,
   buildNote, parseNote, toBase, fromBase, b58enc, b58dec, isSolAddr, edKeypair, parseSolanaSecret, isOnCurve, findPDA, ataOf, IX, compileMessage, signTx, b64std,
   rpc, getBalances, confirmSig, sendIxs, airdrop, sendSol, sendValkPublic, stealthFundIxs, stealthSend, stealthOpenNote, stealthClaim, explorerTx, explorerAddr,
-  requestFaucet, requestSponsored, sponsoredFaucetIxs, FAUCET_DRIP, FAUCET_MIN_SOL, parseLink, makeLink, parseScannedText, mailboxOf, contactIdOf, parseContact, myContact, sealEnvelope, openEnvelope, verifySender, relayPost, relayFetch, dirPut, dirGet, sendEnvelope,
+  requestFaucet, requestSponsored, requestTokensResilient, isTransientErr, sponsoredFaucetIxs, FAUCET_DRIP, FAUCET_MIN_SOL, parseLink, makeLink, parseScannedText, mailboxOf, contactIdOf, parseContact, myContact, sealEnvelope, openEnvelope, verifySender, relayPost, relayFetch, dirPut, dirGet, sendEnvelope,
   clampRelayExp, purgeExpiredMsgs, CHAT_TTL, RELAY_MAX_TTL_MS, edVerify, edDecode, REGISTRY_PUB, REGISTRY_URLS, normRelayUrl, relayKey, relayPool, pickRelays, relayPostAt, relayPostDirect, relayPostMulti, relayFetchMulti, packetHash, hopCall, hopKeyOf, hopEntryFor,
   SWAP_CONFIG, swapNet, swapTokenOf, swapQuote, claimBase, parseSwapRequest, swapRequestMessage, claimIxs, swapIxs, faucetValkAta, decodeLegacyMessage, verifyFeePayerMessage, feePayerPayIxs, sendValkFeeInValk, swapInfo, requestTestToken, swapToValk, signSerializedTx, accountExists,
   vaultExec, vaultRun, vaultFindPositionHint, ixToJson, ixFromJson, winterWithdrawIx, winterCloseIx, mainVaultOf, ensureMainVault, mainVaultBalances, vaultRent, migrateToVault, topUpFeeKey, vaultPay, appSend, vaultWarm, lockKeyFrom, sealJson, openJson, isLockBlob, lockWithPassword, unlockWithPassword, LOCK_ITER, vaultWithdrawExternal, VAULT_RENT, FEE_TARGET, FEE_LOW,

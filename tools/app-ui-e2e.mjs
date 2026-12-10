@@ -37,7 +37,7 @@ try {
   await waitFor(`document.getElementById('convList').textContent.includes('Hail from Bob')`);
   await ev(`document.querySelector('[data-room]').click()`); await sleep(500);
   await ev(`(() => { const i = document.getElementById('msgIn'); i.value = 'Yes — X25519 + ML-KEM-768, sealed sender. ᛟ'; document.getElementById('bMsg').click(); })()`);
-  await waitFor(`document.getElementById('roomState').textContent.includes('delivered')`);
+  await waitFor(`document.getElementById('roomState').textContent.toLowerCase().includes('delivered')`);
   const inbox = await V.relayFetch(bob.c.mbox, 0), rep = V.openEnvelope(inbox.items[0].data, bob.sk), sender = await V.dirGet(rep.body.f);
   console.log('Bob received from UI:', JSON.stringify(rep.body.b), 'sender verified', V.verifySender(sender, rep.senderPub));
   await shot('chat');

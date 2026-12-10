@@ -52,7 +52,7 @@ try {
   // chat with myself
   await A.ev(`VALK_UI.show('chat')`); await sleep(500); await A.ev(`(document.getElementById('chatSelf') || document.querySelector('[data-room]')).click()`); await sleep(500);
   await A.ev(`(() => { document.getElementById('msgIn').value = 'Hello from the practice net ᚠ'; document.getElementById('bMsg').click(); })()`);
-  await A.waitFor(`document.getElementById('roomState').textContent.includes('delivered')`);
+  await A.waitFor(`document.getElementById('roomState').textContent.toLowerCase().includes('delivered')`);
   await A.ev(`VALK_UI.show('wallet')`); await sleep(2500); await A.shot('5-checklist-done');
   console.log('A progress', await A.ev(`JSON.stringify(Object.keys(VALK_UI.state.prog))`));
 
@@ -66,7 +66,7 @@ try {
   const bAddr = await B.ev(`VALK.parseSolanaSecret(VALK_UI.state.sol).address`); const bb = await V.getBalances(bAddr);
   console.log('B joined: chat with', await B.ev(`document.getElementById('roomName').textContent`), '| on-chain', String(bb.valk), 'VALK,', String(bb.lamports), 'lamports (joined with 0 SOL)');
   await B.ev(`(() => { document.getElementById('msgIn').value = 'Hi Odin, joined from your link!'; document.getElementById('bMsg').click(); })()`);
-  await B.waitFor(`document.getElementById('roomState').textContent.includes('delivered')`);
+  await B.waitFor(`document.getElementById('roomState').textContent.toLowerCase().includes('delivered')`);
   await B.shot('7-friend-chat');
   await A.ev(`VALK_UI.pollOnce(true)`); await A.waitFor(`Object.values(VALK_UI.state.msgs).flat().some(m => m.dir === 'in' && m.text.includes('joined from your link'))`, 30000);
   console.log('A received B’s message through the invite flow ✔');
