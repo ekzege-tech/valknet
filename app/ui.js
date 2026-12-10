@@ -494,7 +494,7 @@ function sweepChat(cid, now = Date.now()) {
   if (kept.length !== all.length) S.msgs[cid] = kept;
   return kept;
 }
-function sweepAll() { Object.keys(S.msgs || {}).forEach((id) => sweepChat(id)); save(); }
+function sweepAll() { Object.keys(S.msgs || {}).forEach((id) => sweepChat(id)); const now = Date.now(); for (const [cid, s] of Object.entries(S.ses || {})) if (s && s.burnAt && s.burnAt <= now) burnSession(cid, true); save(); }
 function renderChat() {
   if (room) return renderRoom();
   $('chatHome').style.display = ''; $('chatRoom').style.display = 'none';
@@ -530,11 +530,12 @@ function renderRoom() {
   if (note && selfChat) note.innerHTML = T('This is a chat with yourself — these runes are just for practice. With a friend, compare the pair in person or by another channel.<br><span class="notranslate" translate="no">Это чат с собой, руны здесь для тренировки. С другом сверяйте парный код лично или по другому каналу.</span>');
   else if (note) note.innerHTML = T('<b>Compare these runes with your contact in person or by another channel. If they match, nobody is in the middle.</b><br><span class="notranslate" translate="no">Сверьте эти руны с контактом лично или по другому каналу. Если они совпадают, посередине никого нет.</span>');
   const sel = $('ttlSel'); if (sel && document.activeElement !== sel) sel.value = String(chatTtl(room));
+  renderSes(c, selfChat);
   const conv = $('conv');
   conv.innerHTML = ms.length ? ms.map((m) => {
     const left = m.exp ? Math.max(0, Number(m.exp) - Date.now()) : 0;
     const ttlNote = m.exp ? ` · <span class="ttl">${left < 60000 ? T('disappears in under a minute') : T('disappears at {t}', { t: new Date(m.exp).toLocaleString() })}</span>` : '';
-    return `<div class="msg ${m.dir}${m.k === 'cheque' ? ' cheque' : ''}">${m.k === 'cheque' ? 'ᛉ ' : ''}${esc(m.text)}<small>${new Date(m.ts).toLocaleString()}${m.sig ? ' · <a href="' + V.explorerTx(m.sig) + '" target="_blank" rel="noopener">' + T('view payment ↗') + '</a>' : ''}${m.unverified ? ' · <span class="bad">couldn’t verify sender</span>' : ''}${m.pq ? ' · <span class="pqb" title="Signed with Ed25519 + ML-DSA-65 (FIPS 204) by the key pinned for this contact">ᛟ PQ-signed</span>' : ''}${ttlNote}</small></div>`;
+    return `<div class="msg ${m.dir}${m.k === 'cheque' ? ' cheque' : ''}${m.k === 'sys' ? ' sys' : ''}${m.ses ? ' ses' : ''}">${m.k === 'cheque' ? 'ᛉ ' : ''}${esc(m.text)}<small>${new Date(m.ts).toLocaleString()}${m.sig ? ' · <a href="' + V.explorerTx(m.sig) + '" target="_blank" rel="noopener">' + T('view payment ↗') + '</a>' : ''}${m.unverified ? ' · <span class="bad">couldn’t verify sender</span>' : ''}${m.pq ? ' · <span class="pqb" title="Signed with Ed25519 + ML-DSA-65 (FIPS 204) by the key pinned for this contact">ᛟ PQ-signed</span>' : ''}${m.ses ? ' · <span class="pqb notranslate" translate="no" title="ephemeral session">ᛟ⧗</span>' : ''}${ttlNote}</small></div>`;
   }).join('')
     : (room === ME.id ? `<div class="empty"><b>${T('Your private notepad ✉')}</b>${T('Type anything and press Send. It is encrypted on this device, travels through the relays and comes back — exactly like a message to a friend.')}</div>`
       : `<div class="empty"><b>${T('Say hello 👋')}</b>${T('Only you and {n} can read this. Messages are encrypted on your device before they leave it.', { n: esc(c.name || T('your friend')) })}</div>`);
@@ -549,14 +550,76 @@ $('bVerifyContact').onclick = () => {
   toast(c.verified ? T('Contact marked as verified') : T('Verification removed'));
 };
 
+// ── ephemeral quantum sessions: fresh hybrid keys per chat, a new key per message, burn on both devices ──
+const sesOf = (cid) => ((S.ses ||= {})[cid] || null);
+const sesLive = (cid) => { const s = sesOf(cid); return s && s.cur ? s : null; };
+function sesWire(cid, wire, exp) { const c = S.contacts[cid]; return V.sendEnvelope({ k: 'ses', f: ME.id, ts: Date.now(), ...wire }, ID.sk, V.parseContact(c.meta), exp || undefined, sigOptsFor(cid)); }
+function sesArm(cid) { const s = sesOf(cid), a = Number((S.sesAuto || {})[cid]) || 0; if (s) s.burnAt = a ? Date.now() + a : 0; }
+function sesNote(cid, text) { pushMsg(cid, { dir: 'in', k: 'sys', text, ts: Date.now() }); }
+function burnLocal(cid, text, sid = null) {
+  const s = sesOf(cid), old = sid || (s && s.sid); V.sesBurn(s); delete S.ses[cid];
+  S.msgs[cid] = (S.msgs[cid] || []).filter((m) => !m.ses || (old && m.ses !== old));
+  if (text) sesNote(cid, text); else save();
+}
+async function burnSession(cid, auto) {
+  const s = sesOf(cid); if (!s) return; const sid = s.sid;
+  burnLocal(cid, auto ? T('🔥 Session auto-burned. Its messages can’t be read anymore.') : T('🔥 Session burned. Its messages can’t be read anymore.'));
+  try { await sesWire(cid, { t: 'burn', sid }); } catch (_) {}
+}
+function renderSes(c, selfChat) {
+  const box = $('sesBox'); if (!box) return;
+  const off = selfChat || !c.meta; box.style.display = off ? 'none' : ''; if (off) return;
+  const s = sesOf(room), live = !!(s && s.cur);
+  $('sesRunes').textContent = live ? [...V.sesRunes(s)].join(' ') : 'ᛟ ᛟ ᛟ ᛟ ᛟ ᛟ';
+  $('sesRunes').classList.toggle('off', !live); box.classList.toggle('live', live);
+  $('sesState').textContent = live ? T('Session active · compare these runes with your friend. If they match, nobody intercepted the keys.') + (s.burnAt ? ' · ' + T('Auto-burn at {t}', { t: new Date(s.burnAt).toLocaleString() }) : '')
+    : s ? T('Waiting for your friend to join the session…') : T('No session yet. Messages use your long-term keys.');
+  $('bSesStart').style.display = live ? 'none' : ''; $('bSesRotate').style.display = live ? '' : 'none'; $('bSesBurn').style.display = s ? '' : 'none';
+  const sel = $('sesAuto'); if (document.activeElement !== sel) sel.value = String(Number((S.sesAuto || {})[room]) || 0);
+}
+async function handleSes(cid, b, exp, pqSig) {
+  const s = sesOf(cid);
+  if (b.t === 'init') {
+    let r; try { r = V.sesAccept(s, b); } catch (_) { return false; } if (!r) return false;
+    if (s && s.sid !== r.state.sid) burnLocal(cid, '', s.sid); // the friend started over: the old session is gone
+    (S.ses ||= {})[cid] = r.state; if (r.state.cur.ep === 0) sesArm(cid);
+    sesNote(cid, r.state.cur.ep === 0 ? T('ᛟ Ephemeral session started. Compare the runes with your friend.') : T('ᚱ Session keys rotated, the runes changed. Compare them again.'));
+    sesWire(cid, r.wire).catch(() => {}); return true;
+  }
+  if (b.t === 'acc') { let ok = false; try { ok = V.sesFinish(s, b); } catch (_) {} if (!ok) return false; if (s.cur.ep === 0) sesArm(cid); sesNote(cid, s.cur.ep === 0 ? T('ᛟ Ephemeral session started. Compare the runes with your friend.') : T('ᚱ Session keys rotated, the runes changed. Compare them again.')); return true; }
+  if (b.t === 'burn') { if (!s || s.sid !== b.sid) return false; burnLocal(cid, T('🔥 Your friend burned the session. Its messages can’t be read anymore.')); return true; }
+  if (b.t === 'm') {
+    let text; try { text = V.sesDecrypt(s, b); } catch (_) { sesNote(cid, T('🔥 A message from a burned session can’t be read')); return true; }
+    pushMsg(cid, { dir: 'in', k: 'msg', text: String(text).slice(0, 4000), ts: Number(b.ts) || Date.now(), exp: exp || undefined, pq: pqSig || undefined, ses: s.sid }); mark('chat'); return true;
+  }
+  return false;
+}
+$('bSesStart').onclick = async () => {
+  const cid = room; if (!cid || cid === ME.id || !S.contacts[cid] || !S.contacts[cid].meta) return;
+  $('roomState').innerHTML = spin(T('Starting session…'));
+  try { const old = sesOf(cid); if (old) burnLocal(cid, ''); const n = V.sesNew(); (S.ses ||= {})[cid] = n.state; save(); await sesWire(cid, n.wire); $('roomState').textContent = T('Waiting for your friend to join the session…'); }
+  catch (e) { $('roomState').innerHTML = '<span class="bad">' + esc(errMsg(e)) + '</span>'; }
+  if (room === cid) renderRoom();
+};
+$('bSesRotate').onclick = async () => {
+  const cid = room, s = sesLive(cid); if (!s) return;
+  $('roomState').innerHTML = spin(T('Rotating keys…'));
+  try { const w = V.sesRotate(s); save(); await sesWire(cid, w); $('roomState').textContent = ''; } catch (e) { $('roomState').innerHTML = '<span class="bad">' + esc(errMsg(e)) + '</span>'; }
+};
+$('bSesBurn').onclick = async () => { const cid = room; if (!cid || !sesOf(cid) || !confirm(T('Burn this session? Its keys and this chat’s session messages will be wiped on both devices.'))) return; await burnSession(cid, false); if (room === cid) renderRoom(); };
+$('sesAuto').onchange = () => { if (!room) return; (S.sesAuto ||= {})[room] = Number($('sesAuto').value) || 0; if (sesLive(room)) sesArm(room); save(); renderRoom(); };
 $('bMsg').onclick = sendMsg; $('msgIn').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMsg(); } };
 async function sendMsg() {
   const t = $('msgIn').value.trim(); if (!t || !room) return; const c = S.contacts[room];
   $('roomState').innerHTML = spin(T('Encrypting…'));
   try {
     const ttl = chatTtl(room), now = Date.now(), exp = ttl ? now + ttl : 0;
-    await V.sendEnvelope({ k: 'msg', b: t, f: ME.id, ts: now }, ID.sk, V.parseContact(c.meta), exp || undefined, sigOptsFor(room));
-    pushMsg(room, { dir: 'out', k: 'msg', text: t, ts: now, exp: exp || undefined }); mark('chat'); $('msgIn').value = '';
+    const ss = room !== ME.id && sesLive(room), cid = room;
+    if (ss) {
+      const w = V.sesEncrypt(ss, t); save(); await sesWire(cid, { ...w, ts: now }, exp);
+      if (V.sesNeedsRotate(ss)) { try { const rw = V.sesRotate(ss); save(); sesWire(cid, rw).catch(() => {}); } catch (_) {} }
+    } else await V.sendEnvelope({ k: 'msg', b: t, f: ME.id, ts: now }, ID.sk, V.parseContact(c.meta), exp || undefined, sigOptsFor(room));
+    pushMsg(cid, { dir: 'out', k: 'msg', text: t, ts: now, exp: exp || undefined, ...(ss ? { ses: ss.sid } : {}) }); mark('chat'); $('msgIn').value = '';
     $('roomState').textContent = exp ? T('✔ delivered · will disappear') : T('✔ delivered (end-to-end encrypted)'); renderRoom();
   }
   catch (e) { $('roomState').innerHTML = '<span class="bad">' + esc(errMsg(e)) + '</span>'; }
@@ -677,6 +740,12 @@ async function handleItem(it) {
     }
   }
   if (keyChanged) { pushMsg(cid, { dir: 'in', k: 'msg', text: '⚠ A message claiming to be from this contact was signed with a different post-quantum signing key. It was not shown. Compare safety runes before trusting new keys.', ts: Date.now(), unverified: true }); return true; }
+  if (o.body.k === 'ses') {
+    if (!cid || unverified || selfMsg || !S.contacts[cid] || !S.contacts[cid].meta) return true;
+    const e = o.body.exp ? Number(o.body.exp) : 0; if (e && e <= Date.now()) return true;
+    const shown = await handleSes(cid, o.body, e, pqSig); if (shown && room !== cid) S.contacts[cid].unread = (S.contacts[cid].unread || 0) + 1;
+    return shown;
+  }
   if (!cid || unverified) { cid = 'anon-' + V.fingerprint(o.senderPub); if (!S.contacts[cid]) S.contacts[cid] = { meta: '', name: TK('Unknown sender'), fp: V.fingerprint(o.senderPub), added: Date.now(), unread: 0 }; unverified = true; }
   const ts = Number(o.body.ts) || it.ts;
   const exp = o.body.exp ? Number(o.body.exp) : 0;

@@ -60,6 +60,20 @@ node bin/valknet.js demo      # 4 узла (Odin, Heimdall, Loki, Freya) + VALK 
 
 **📄 Whitepaper & tokenomics (EN):** [`WHITEPAPER.md`](WHITEPAPER.md) · [`TOKENOMICS.md`](TOKENOMICS.md) — live: https://valknet-playground.valknet.workers.dev/whitepaper
 
+## Ephemeral quantum sessions (chat, MVP — devnet, unaudited)
+
+Each chat can run a short-lived **ephemeral session** on top of the normal identity-signed, hybrid-encrypted envelope:
+
+- **Handshake:** the starter sends a fresh X25519 key and a fresh ML-KEM-768 encapsulation key; the friend answers with a fresh X25519 key and an ML-KEM ciphertext. Root and chain keys = HKDF(X25519 secret ‖ ML-KEM secret, salt = transcript hash ‖ previous root).
+- **Forward secrecy:** a symmetric hash ratchet gives every message its own key and deletes it after use; old messages stay safe if today's session state leaks. Keys rotate with a new hybrid handshake on demand (ᚱ Rotate keys) and automatically every 50 sent messages.
+- **Runes:** 6 Elder Futhark runes derived from the session transcript (public keys only). Both screens show the same runes; they change on every rotation. Compare them with your friend in person or on another channel.
+- **Burn:** 🔥 wipes the session keys and that chat's session messages on this device and tells the friend's app to do the same. Optional auto-burn timer: off / 1 h / 24 h / 7 d.
+- Session state lives in the browser storage of this device (encrypted with your password when the password lock is on) and is never put into backups.
+
+Honest limits: this is **ephemerality, not anonymity**. The relays still see that two mailboxes exchange packets, and the timing. A burn can't force a modified or offline peer app to delete anything, and JavaScript can't securely zero memory. 6 runes (~27 bits) are a quick check on top of the identity-signed handshake; the 20-rune contact fingerprint stays the strong check. Code: `app/core.js` (`ses*`), tests: `test/ephemeral-session.test.js`, two-browser check: `node tools/app-session-e2e.mjs`.
+
+**Roadmap (not built yet):** an on-chain one-time Winternitz session vault created only when a session carries a payment (burn = withdraw, close, reclaim rent); group vaults; claim-gated chats; history-root commitments.
+
 ## Протокол
 
 ### Рунический алфавит (32 руны = ровно 5 бит на руну)
@@ -196,7 +210,7 @@ valknet stealth meta|create|seal|balance|fund|open|claim …   # стелс-пе
 ## Продвижение — `MARKETING.md`
 План запуска без бюджета (плейграунд «зашифруй секрет рунами», площадки, метрики) и готовые посты для X/Telegram/Habr. **Ничего не публикуется автоматически.**
 
-## Тесты (`npm test`, 91)
+## Тесты (`npm test`, 177)
 `mlkem768` — SHA3/SHAKE против `node:crypto`, размеры FIPS 203 (1184/2400/1088/32), round-trip, неявный отказ `J(z‖c)`, проверки входов, **сверка с OpenSSL байт-в-байт** (KeyGen из seed, Encaps/Decaps в обе стороны, значение отказа).
 `pq` — формула комбинатора, PQ-пакеты на нативном и JS-бэкенде, кросс-бэкенд, подмена любого байта, padding, обратная совместимость v1, **PQ-лук Odin→Heimdall→Loki→Freya** (постоянный размер, слепота) и **подмена → слэшинг VALK**.
 `playground` — встроенный в HTML ML-KEM-768 совпадает с `src/mlkem768.js` и исполняется изолированно.

@@ -1021,7 +1021,7 @@ function sealEnvelope(body, skS, contact, { peerSigH = null, includePk = true } 
  *  pkOf(hHex) → pinned public key blob (b64u) for a key id, if any. */
 function openEnvelope(packet, sk, { pkOf = null } = {}) {
   const r = openAny(packet, sk); const body = JSON.parse(r.text);
-  if (!body || body.v !== 1 || (body.k !== 'msg' && body.k !== 'cheque')) throw new Error('envelope');
+  if (!body || body.v !== 1 || (body.k !== 'msg' && body.k !== 'cheque' && body.k !== 'ses')) throw new Error('envelope');
   let sig = null;
   if (body.a && typeof body.a === 'object') {
     const a = body.a; delete body.a;
@@ -1498,7 +1498,87 @@ function makeLink(origin, { type = 'invite', id, name = '', amount = '', memo = 
   return origin.replace(/\/$/, '') + '/#' + q.toString();
 }
 
+// ── Ephemeral quantum sessions (per chat, off-chain; MVP, unaudited) ──
+// Handshake (inside the normal identity-signed, PQ-encrypted envelope): initiator A sends a fresh X25519 key EA and a fresh
+// ML-KEM-768 encapsulation key ekA; responder B answers with a fresh X25519 key EB and an ML-KEM ciphertext ct to ekA.
+// root‖chainAB‖chainBA = HKDF(ssX ‖ ssM, salt = transcript hash ‖ previous root, "valknet/eph/v1/root").
+// Every message advances a symmetric hash ratchet (mk = HMAC(ck,1), ck' = HMAC(ck,2)), so old message keys are gone (forward secrecy).
+// Rotation = a new handshake with ep+1 that also mixes the previous root. Runes = 6 Elder Futhark runes of the transcript hash.
+const SES_INFO_ROOT = enc8.encode('valknet/eph/v1/root'), SES_INFO_MK = enc8.encode('valknet/eph/v1/msg'), SES_TR = enc8.encode('valknet/eph/v1/transcript');
+const SES_RUNE_TAG = enc8.encode('valknet-session-runes-v1'), SES_RUNES = 6, SES_MAX_SKIP = 200, SES_ROTATE_EVERY = 50;
+const sesHex = (h) => { if (typeof h !== 'string' || h.length % 2 || /[^0-9a-f]/.test(h)) throw new Error('session state'); return Uint8Array.from(h.match(/../g) || [], (x) => parseInt(x, 16)); };
+const sesTranscript = (sid, ep, EA, ekA, EB, ct) => sha256(cat(SES_TR, enc8.encode(sid + ':' + ep + ':'), EA, sha256(ekA), EB, sha256(ct)));
+function sesEpoch(role, ep, th, ssX, ssM, prevRoot) {
+  const o = hkdf(cat(ssX, ssM), cat(th, prevRoot || new Uint8Array(0)), SES_INFO_ROOT, 96), ab = o.slice(32, 64), ba = o.slice(64, 96);
+  return { ep, role, th: hexOf(th), root: hexOf(o.slice(0, 32)), cs: hexOf(role === 'A' ? ab : ba), cr: hexOf(role === 'A' ? ba : ab), ns: 0, nr: 0, skip: {} };
+}
+function sesPending(sid, ep) {
+  const e = rnd(32), kem = MLKEM.keygen(), EA = pubFromPriv(e);
+  return { pend: { ep, e: hexOf(e), dk: hexOf(kem.secretKey), EA: hexOf(EA), ek: hexOf(kem.publicKey) }, wire: { t: 'init', sid, ep, x: b64u(EA), ek: b64u(kem.publicKey) } };
+}
+/** Start a new session: returns { state, wire } — send wire to the peer. */
+function sesNew(sid = hexOf(rnd(16))) { const p = sesPending(sid, 0); return { state: { sid, cur: null, prev: null, pend: p.pend, created: Date.now() }, wire: p.wire }; }
+/** Rotate: a fresh hybrid handshake on top of the current root (ep + 1). */
+function sesRotate(state) { if (!state || !state.cur) throw new Error('no active session'); const p = sesPending(state.sid, state.cur.ep + 1); state.pend = p.pend; return p.wire; }
+/** Responder side of a handshake. Returns { state, wire } or null when the init is stale / loses a simultaneous rotation. */
+function sesAccept(state, w) {
+  if (!w || w.t !== 'init' || !/^[0-9a-f]{32}$/.test(w.sid || '') || !Number.isInteger(w.ep) || w.ep < 0) throw new Error('session init');
+  const EA = b64uDec(w.x), ekA = b64uDec(w.ek); if (EA.length !== 32) throw new Error('session init');
+  if (state && state.sid !== w.sid && state.pend && !state.cur && state.sid < w.sid) return null; // both started at once: smaller sid wins
+  let st = state && state.sid === w.sid ? state : null;
+  if (!st) { if (w.ep !== 0) return null; st = { sid: w.sid, cur: null, prev: null, pend: null, created: Date.now() }; }
+  else if (st.cur ? w.ep !== st.cur.ep + 1 : w.ep !== 0) return null;
+  if (st.pend && st.pend.ep === w.ep) { if (st.pend.EA < hexOf(EA)) return null; st.pend = null; } // simultaneous start: smaller EA initiates
+  const e = rnd(32), EB = pubFromPriv(e), { cipherText: ct, sharedSecret: ssM } = MLKEM.encapsulate(ekA), ssX = dh(e, EA); e.fill(0);
+  const th = sesTranscript(st.sid, w.ep, EA, ekA, EB, ct), next = sesEpoch('B', w.ep, th, ssX, ssM, st.cur ? sesHex(st.cur.root) : null);
+  ssX.fill(0); ssM.fill(0); st.prev = st.cur; st.cur = next;
+  return { state: st, wire: { t: 'acc', sid: st.sid, ep: w.ep, x: b64u(EB), ct: b64u(ct) } };
+}
+/** Initiator side: finish the handshake with the peer's 'acc'. Returns true when a new epoch became active. */
+function sesFinish(state, w) {
+  if (!state || !w || w.t !== 'acc' || w.sid !== state.sid || !state.pend || state.pend.ep !== w.ep) return false;
+  const p = state.pend, EB = b64uDec(w.x), ct = b64uDec(w.ct); if (EB.length !== 32) throw new Error('session acc');
+  const ssX = dh(sesHex(p.e), EB), ssM = MLKEM.decapsulate(sesHex(p.dk), ct);
+  const th = sesTranscript(state.sid, p.ep, sesHex(p.EA), sesHex(p.ek), EB, ct);
+  const next = sesEpoch('A', p.ep, th, ssX, ssM, state.cur ? sesHex(state.cur.root) : null);
+  ssX.fill(0); ssM.fill(0); state.prev = state.cur; state.cur = next; state.pend = null; return true;
+}
+const sesStep = (ck) => ({ mk: hmac(ck, Uint8Array.of(1)), ck: hmac(ck, Uint8Array.of(2)) });
+const sesAad = (sid, ep, n, th) => cat(enc8.encode('valknet/eph/v1/' + sid + ':' + ep + ':' + n), sesHex(th));
+/** Encrypt one message with the next ratchet key (mutates state). */
+function sesEncrypt(state, text) {
+  const E = state && state.cur; if (!E) throw new Error('no active session');
+  const { mk, ck } = sesStep(sesHex(E.cs)), n = E.ns; E.cs = hexOf(ck); E.ns = n + 1;
+  const c = seal(kdf(mk, new Uint8Array(0), SES_INFO_MK), sesAad(state.sid, E.ep, n, E.th), enc8.encode(String(text))); mk.fill(0);
+  return { t: 'm', sid: state.sid, ep: E.ep, n, c: b64u(c) };
+}
+/** Decrypt a session message (handles out-of-order delivery up to SES_MAX_SKIP; state changes only on success). */
+function sesDecrypt(state, w) {
+  if (!state || !w || w.t !== 'm' || w.sid !== state.sid) throw new Error('unknown session');
+  const which = state.cur && state.cur.ep === w.ep ? 'cur' : state.prev && state.prev.ep === w.ep ? 'prev' : null;
+  if (!which || !Number.isInteger(w.n) || w.n < 0) throw new Error('unknown session epoch');
+  const E = structuredCloneSafe(state[which]); let mk;
+  if (E.skip[w.n]) { mk = sesHex(E.skip[w.n]); delete E.skip[w.n]; }
+  else {
+    if (w.n < E.nr) throw new Error('replayed or expired message key');
+    if (w.n - E.nr > SES_MAX_SKIP) throw new Error('too many skipped messages');
+    let ck = sesHex(E.cr);
+    while (E.nr < w.n) { const s = sesStep(ck); E.skip[E.nr] = hexOf(s.mk); ck = s.ck; E.nr++; }
+    const s = sesStep(ck); mk = s.mk; E.cr = hexOf(s.ck); E.nr = w.n + 1;
+    const ks = Object.keys(E.skip); if (ks.length > SES_MAX_SKIP) for (const k of ks.sort((a, b) => a - b).slice(0, ks.length - SES_MAX_SKIP)) delete E.skip[k];
+  }
+  const text = dec8.decode(open(kdf(mk, new Uint8Array(0), SES_INFO_MK), sesAad(state.sid, E.ep, w.n, E.th), b64uDec(w.c))); mk.fill(0);
+  state[which] = E; return text;
+}
+const structuredCloneSafe = (o) => JSON.parse(JSON.stringify(o));
+/** 6 Elder Futhark runes of the current transcript (public keys only): equal on both sides, change on every rotation. */
+function sesRunes(state) { return state && state.cur ? encodeFuthark24(sha256(cat(SES_RUNE_TAG, sesHex(state.cur.th))), SES_RUNES) : ''; }
+const sesNeedsRotate = (state) => !!(state && state.cur && !state.pend && state.cur.ns > 0 && state.cur.ns % SES_ROTATE_EVERY === 0);
+/** Burn: drop every key, chain and skipped key from the object (JS strings can't be zeroised in place; references are removed). */
+function sesBurn(state) { if (state && typeof state === 'object') { for (const k of Object.keys(state)) delete state[k]; state.burned = true; } return null; }
+
 if (typeof globalThis !== 'undefined') globalThis.VALK = {
+  sesNew, sesRotate, sesAccept, sesFinish, sesEncrypt, sesDecrypt, sesRunes, sesBurn, sesNeedsRotate, SES_RUNES, SES_MAX_SKIP, SES_ROTATE_EVERY,
   APP, ALPHABET, encodeWithChecksum, decodeWithChecksum, sha256, sha512, hkdf, pubFromPriv, dh, addrOf, secretOf, secretFrom, fingerprint, rnd, cat, eq, hexOf,
   FUTHARK24, RUNE_FP_TAG, RUNE_FP_SELF_TAG, RUNE_FP_LEN, encodeFuthark24, formatRuneFp, parseRuneFp, partyKeyBlob, runeFingerprint, selfRuneFingerprint,
   MLKEM, pqIdOf, pqAddrOf, parsePQAddr, encryptPacketPQ, openAny, encryptPacket, metaOf, metaPQOf, parseMetaPQ, stealthCreate, stealthCreatePQ, stealthDerive, stealthDerivePQ,
