@@ -34,3 +34,8 @@ The live app and playground are built with `npm run app:build` and `npm run play
 - New contributors: a short note in the PR about how you tested the change is enough.
 
 If you are unsure where to start, comment on a `good first issue` and we will help you scope it.
+
+## Code of Conduct
+
+Please read and follow our [Code of Conduct](CODE_OF_CONDUCT.md) in all community spaces.
+
